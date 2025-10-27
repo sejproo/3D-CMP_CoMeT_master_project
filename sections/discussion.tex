@@ -1,0 +1,132 @@
+\chapter{Discussion}
+\label{ch:discussion}
+In this chapter, we discuss the results of our design space expiration and benchmark experiments. 
+
+\section{Experiment 1: Design Space Exploration}
+
+Firstly, in Table \ref{tab:config-trends}, we can observe that different configurations do affect the final latency and energy calculations, and the effects are as expected. We can see that the number of cores does not affect the final latency and energy values calculated by cacti because cacti mainly calculates the latency and energy values of a single access and not the total energy access of the whole benchmark \cite{chen_cacti-3dd_2012}. 
+
+\begin{finding}
+	Core count has not impact on the final latency and energy, since CACTI calculations focus only on single access.
+	\label{find:core}
+\end{finding}
+
+In terms of increasing number of banks and bank size we can see that both energy and latency values increase. With a more numerous number of banks it is evident for the energy and latency values to increase because DRAM is managing more banks and longer decoding is needed. \citeauthor{die-size-latency}\cite{die-size-latency} explains latency and energy effects of DRAM, larger bank sizes would eventually expand the number of cells per bitline where a higher number of capacitance would be required thus increasing the latency and energy overhead. This also leads to a higher energy per memory access because a larger number of bitline would increase the delay in activation and precharge especially  in a closed page policy. 
+
+In figure \ref{fig:energy-bank} and figure \ref{fig:latency-bank} we have shown a design space exploration where we \textbf{decrease the bank size} and \textbf{increase the number of banks} such that total memory capacity remains constant (16Gb). Previously we could see that both individually increased the latency and energy values due to the increase in total size of the DRAM. However, in this experiment we made sure that the total size is the same by increasing and decreasing bank size and number of banks in the same scale accordingly. The reason why there is a decreasing trend is because, unlike bank size, the total number of banks also influences the number of banks in a single memory die apart of only total memory size. This can be analyzed in \codeinline{bool modifyCactiFile(...)} function from listing \ref{lst:lexer-cacti} \cite{comet_repo}. As a result, we can see that only t\_RC value is changed because the transfer latency is not influenced by the number of banks in a single memory die. Since the number of banks increased, the individual size of the bank decreases making the rows (word lines) and column(bitlines) shorter which leads to a more efficient memory access of an individual memory bank in terms of energy.
+
+\begin{finding}
+	Both total memory bank count and bank size individually increases the latency and energy values because total bank size increases leading to greater bitline capacitance. However, when both are tested together to ensure total memory is the same the latency increases as number of banks decreases because banks per memory die gets bigger.
+	\label{find:bank-num-size}
+\end{finding}
+
+
+Next, we can see the trend in latency and energy with variable number of memory bank dies. Initially, the t\_RC decreased from 1 to 8 number of stacks this is because the memory bank get more efficient and has DRAM more distributed across the die making memory access be less sequential. However, beyond a given number of bank stacks (in this case 8 bank stacks) the tradeoff between this bank stacking benefit and by having less banks per die to deal with for a single die is broken. Having less bank dies means that the bank's size also increases which increases the latency in a stronger way compared to the initial decrease. A similar trend is occurring with the energy components in a stronger way as we had to modify the scale of figure \ref{fig:energy-num-dies} to be logarithmic.
+
+Across the whole trend we can see a bigger drawback with the TSV latency because as number of banks increase there is a logarithmic increase its latency. This can be seen in figure \ref{fig:tsv-num-dies} because the graph is in logarithmic scale and TSV latency is increasing in a straight line. This is the main reason why resultant latency grows more than the t\_RC latency.
+
+\begin{finding}
+	\noindent There is an optimal number of stacks where energy and latency value is at its lowest.
+    \begin{itemize}
+        \item Few stack counts can result in higher latency and energy values due to distribution issues.
+        \item Large number of memory dies could lead to a logarithmic increase because of high TSV latency overhead.
+    \end{itemize}
+	\label{find:stack-count}
+\end{finding}
+
+For memory data width and cache block size results in the previous section we decided to pick only memory data width because both of them had opposite effects and involved in the calculation of the burst count. Cache block size as the numerator and memory data width as the denominator. This was noticed because when we increased and decreased both of them in the same scale they resulted to have the same burst count and therefore the same latency and energy values.
+
+The burst count affects the final latency though the transfer latency and the final energy by multiplying the respective read or write energy, this is clearly reflected in the results. In figure \ref{fig:latency-memory-data-width} that the resultant latency is completely affected by the transfer latency because the TSV latency and t\_RC latency remained constant. A clearer justification is show in figure \ref{fig:transfer-latency-memory-data-width} because, just like the resultant latency, the transfer latency is increasing hyperbolically because the burst count doubles in every interval. This hyperbolic trend can also be seen for final energy in figure \ref{fig:energy-mem-data-width} because the y-axis is logarithmic. Burst count is heavily affected by the mathematical influence because the first three latency values in all the figures showing memory data width trends are the same because burst count resulted in decimal values that are lower than 1 which ended up rounding up to 1. Again, we have noticed that all components that are required to calculate the energy values are constant when the memory data width varies except for the burst count allowing us to conclude that both resultant latency and energy are increasing hyperbolically through the burst count.
+
+\begin{finding}
+	Both cache block size and memory data width both have an opposite effect on the latency and energy values because both contribute through burst count by $\dfrac{\text{cache block size}}{\text{memory data width}}$. Cache block size has a logarithmic effect and memory data width has a hyperbolic effect.
+	\label{find:burst-count}
+\end{finding}
+
+The last configuration we analyzed is the bus frequency. In this configuration we have also seen that the effect was mathematical because the bus frequency is only influenced in the resultant latency and no effect in the resultant energy. We can see that the resultant latency also has this hyperbolic trend because of the inverse relationship against resultant latency just like for memory data width. Moreover, we can see that for both figure \ref{fig:lat-bus-freq} and figure \ref{fig:trans-bus-freq} difference between the maximum and minimum value is the 36ns because only the transfer latency is affecting the resultant latency.
+
+\begin{finding}
+	Bus frequency, just like memory data width, has a hyperbolic effect because it contributes to transfer latency by $\dfrac{1}{\text{Bus Frequency}}$. Bus frequency does not change energy values.
+	\label{find:bus-freq}
+\end{finding}
+
+Between all the configurations there are some configurations where final latency and energy values change at a higher scale than the other. The change in stack die count gave us the biggest latency and energy change where from 1 bank stack to 128 bank stacks:
+\begin{itemize}
+    \item Resultant latency increased from 37.46 ns to 222.78 ns.
+    \item Resultant energy increased form 25.06 nJ to 1398.67 nJ.
+\end{itemize}
+The change in latency and energy cannot be compared between configurations because any configuration can be modified to any extreme unrealistic quantity to reach extreme latency and energy values. The idea is to show that latency and energy can be increased or decreased with different configuration enabling us to successfully make CoMeT a micro architecture simulation tool with higher accuracy \cite{simulation_survey_2019,yi_simulation_2006}.
+
+\begin{finding}
+	The running of CACTI inside of CoMeT demonstrates the flexibility of configuration options, enabling significant adjustments in latency and energy to improve simulation accuracy.
+	\label{find:cacti-comet}
+\end{finding}
+
+\section{Experiment 2: Performance, Power and Thermal Analysis}
+
+In the second experiment we can observe that we have divided our discussion into performance, power and thermals. Before the experiment we already know that experiment would be successful if configuration 2 which have a higher latency and energy values would result in a less efficiency. This is because it has a extremely high memory access latency and energy values compared to configuration 1.
+
+\subsection{Performance}
+
+\subsubsection{Execution Time}
+For the normalized execution times across all the benchmarks, shown in figure \ref{fig:execution-time}, our measurements and calculations yielded positive results. We can take note from the figure that compared configuration 1 which is normalized as 1 all the execution times from benchmark 2 are slower than 1 since they are all above the dotted line shown in the figure. We can see that the results align with the memory access intensity of the workloads because the biggest difference in execution time between both configurations is in PARSEC-Canneal and PARSEC-Bodytrack where the percentage between the memory access compared to the total FLOPS (Floating-Point Operations), 38.61\% and 32.64\% respectively for Canneal and Bodytrack \cite{parsec-benchmark-suite,splash2-benchmark}.
+
+\subsubsection{IPC}
+In figure \ref{fig:IPC} IPC give us a different insight to the performance of every configuration because it gives us a type of speed at which the benchmark is running with the chosen configuration. As expected we can see that this time configuration 2 has a lower IPC against configuration 1 because instructions are delayed due to a higher latency in memory access and possibly thermal throttling. In terms of the benchmarks, again, we see that Canneal which is the most memory intensive out of the other benchmarks gives the slowest IPC, 0.6 IPC, out of all the other tests. Therefore, it successfully shows that memory access delayed the whole benchmark due to the high latency in configuration 2.
+
+\subsubsection{Average DRAM Access}
+
+DRAM access is also one of the most important metrics because it is a measurement that shows us the direct effect of our calculated latency value in the benchmarks. This average latency also includes the latency that was used to queue the memory access during bus transfer and memory access that were made in parallel. We can see that the memory access latency by itself, without counting the queue delay and the processing time as shown in listing \ref{lst:access-latency}, is 17.1 ns and 335.1 ns for configuration 1 and 2 respectively. From the graph we can see that except for SPLASH-2 Cholesky the \textbf{average latency lie around approximately 30 ns and 350 ns for both configurations respectively} which shows that the workload average seems to correlate with the difference in latencies. The reason why most SPLASH-2 workloads, especially SPLASH-2 Cholesky, have a higher average latency compared to the other is because they have less optimal pipelined algorithm compared to parsec workloads where memory access is less distributed across the cores and the workload.
+
+In terms of the average DRAM per cycle in figure \ref{fig:DRAM-access-cycle}, we can see exactly the same trend as in figure \ref{fig:execution-time} where we analyzed the execution time. This is because the number of cycles and the execution time correlate with each other. However, this time we normalize with respect to configuration 2 instead of configuration 1 because we are dividing the DRAM access by the \textbf{number of cycles} making the \textbf{results inversely proportional}. We can see that configuration 1 have a higher rate of DRAM access per cycle because every execution time in configuration 1 is lower that configuration 2.
+
+\begin{finding}
+	Higher latencies and energy values obtained from CACTI can make the CoMeT simulation under-perform. This results in slower execution times, lower IPC, higher average DRAM access and lower DRAM access per cycle.
+	\label{find:performance}
+\end{finding}
+
+\subsection{Power and Temperature}
+
+\subsubsection{Power and Energy}
+
+Power is the speed at which energy is used for carrying out the benchmark, this is calculated by $\text{Power} = \dfrac{\text{Energy}}{Time}$. In figure \ref{fig:pow-peak-avg} shows the average power and peak power for configuration 1 and 2. We can see that across all benchmarks the average and peak power is greater for configuration 1 than for configuration 2. The reason why this is has happened is because based on finding \ref{find:performance} we know that configuration 1 which has a low latency performs faster which means that there is are more operations and instructions per second resulting in a higher power usage to complete the benchmark in a shorter. On the other hand, high latency configurations have longer execution time allowing the power in a single epoch to be lower. We can see that the peak power is higher in configuration 2 for the Canneal  and SPLASH-2 Water.nsq benchmark, this might be because both workloads might concentrate the memory intensity in a specific epoch rather than having a distributed memory access. Therefore looking at the average power is more reasonable in this case. Power is therefore not the best comparison metric for that reason we have calculated total energy in figure \ref{fig:total-energy}.
+
+When comparing the total energy from configuration 1 and configuration 2, we can clearly see, especially for Parsec Canneal since its memory intensive, that configuration 2 have higher total energy values due to high latency and energy values for a single memory access. Latency also takes part in the total energy because the higher the execution time the higher the time benchmarks runs resulting in longer power consumption.
+
+\subsubsection{Temperature}
+
+In figure \ref{fig:temp-peak-avg}, we can see the average and peak temperature across the whole runtime for both configurations. We can clearly see that peak and average temperatures is higher for configuration 2 in all workloads. Clearly, this observation is due to higher latency values causing longer execution times and more energy required for memory access causing configuration 2 to be more increased buildup in thermal heat up in higher rates. Since Parsec Canneal is the most memory intensive out of the other workloads we can see that particularly for configuration 2 temperature values are higher for configuration 2 compared to other workloads.
+
+Moving on, in figure \ref{fig:temp-trends} we can view the thermal behavior of the 3 hottest benchmarks where we can see how temperature fluctuates across the runtime of these benchmarks. In all benchmarks and configurations we can see that the initial temperature for most core and memory layers start around 45.5\degree C and core layer is always colder because in 3D CMPs the heat sink is present on the top of the memory die \cite{comet_paper_2017}. We can see that configuration 2 have a higher rate of increase and decrease because it has a higher latency and energy per memory access which causes a higher rise when DRAM access is happening and lower drop when DRAM access is not being accessed. Faster temperature rise difference can be clearly seen from the rapid rise configuration 2 have in the beginning of every benchmark. One example of a sharper temperature decrease is shown in the last few epoch of Splash2-Raytrace Configuration 2. 
+
+To finish this temperature section we have given the heatmap of  how both configurations ended up in the Parsec Canneal, the hottest benchmark, in figure \ref{fig:canneal-heatmap-expt1} and figure \ref{fig:canneal-heatmap-expt2}. From the reasons we explained previously, we can observe that is is evident that configuration 2 is hotter than configuration 1 since it has no blue colored components at all. With this heatmap we also see that the heat sink is effective and note that the top part of the 3D CMP is colder than the bottom part, where memory banks with higher rank are present.
+
+
+\begin{finding}
+	Higher latencies and energy values obtained from CACTI can make the CoMeT simulation less efficient and more heated up. This result in low average power rates but high total power and higher temperature throughout the entire benchmark.
+	\label{find:power-temperature}
+\end{finding}
+
+With this experiment and discussion, we have successfully answered research question \ref{RQ:2}. Based on the first experiment, we can see that final latency and energy values were significantly altered according to the design space exploration we conducted using CACTI-3DD, by changing different configurations. Some of them even lead to exponential and hyperbolic trends on latency values. In the second experiment, we compared two configurations with high and low latency to examine how performance, power, energy and temperature changed. \textbf{Our results clearly show that final latency and energy are influential factors in determining the performance and thermal behavior of 3D processors.} These findings allow CoMeT simulations to be a step closer to accurately modeling real-world 3D processor configurations. 
+
+\section{Threats to validity}
+\begin{comment}
+What could affect the validity of your research? Think of pitfalls of your research method, experimental setup, interpreting the results. 
+\end{comment}
+
+We can see that in general we have tried to implement CACTI  to provide more realism, freedom and flexibility to make simulation more accurate by showing that latency and energy values can be changed significantly for memory access. We have also demonstrated that this change also impacts the performance, power, energy and temperature of a benchmark.
+
+Nevertheless, there are some threats to validity and limitations in this experiment:
+
+\begin{enumerate}
+    \item CACTI configuration: CACTI's configuration is very extensive ranging from high level variables such as the DRAM, cell or bus type which might change the latency and energy required for memory access. To make this thesis simple we have shown the effects of the variables that were only present in CoMeT and relevant to the calculation of final latency and energy.
+    \item The calculation of the final energy and latency values are based on a closed page policy this means that row is precharged after every memory access. Using other performance models such as open-page policy or adaptive scheduling could give different latency and energy values\cite{timing-components-2024}.
+    \item CACTI is an old tool which was developed 13 years ago \cite{chen_cacti-3dd_2012}, this open source tool haven't been maintained to simulate state of the art configurations and memory components on latest technical advances.
+    \item The choice of workloads to benchmark was only bound to SPLASH-2 and PARSEC \cite{parsec-benchmark-suite,splash2-benchmark}. Most of these are optimized and tested for having an optimal distribution of memory access across the runtime of the workload. Real-world worloads may not have such a uniform memory access patterns as chosen workloads might do. 
+    \item As explained in the background (Chapter \ref{ch:background}), the main idea of this thesis is to simulate and obtain results of real hardware as much as possible. We rely on CACTI, CoMeT and HotSpot to represent the properties as close as possible to the real hardware. The results obtained from this thesis could always slightly deviate from the original real life values that could be measured \cite{simulation_survey_2019,yi_simulation_2006}.
+    \item Showed performance, power and temperature change comparing only two configurations. Other configurations would give us further insights.
+\end{enumerate}
+
+In future work such issues and threats to validation can be referenced.
+
+

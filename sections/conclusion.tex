@@ -1,0 +1,22 @@
+\chapter{Conclusion}
+\label{ch:conclusion}
+In this thesis, we presented an enhancement in the the CoMeT simulation toolkit by integrating dynamic and configuration-dependent final latency and energy values for 3D-stacked core-memory processor architectures. The initial problem statement and motivation was raised because CoMeT was using the same latency and energy values in various configurations. This hindered the accuracy and realism of the simulator especially for 3D processors which is such an important focus in today's world with increasing demands in computer speeds and issues with the dark silicon problem.
+
+To answer RQ\ref{RQ:1} we have successfully implemented CACTI-3DD, a widely used tool for modeling HMCs, into CoMeT without compromising the user friendliness, automation and synchronization of the simulation. By introducing this tool, we enhanced the flexibility and accuracy to which CoMeT can conduct 3D CMP simulations making this extension practical for future research and real-world simulations. 
+
+Moving on, we used research question \ref{RQ:2} to design an experiment which effectively showed us how configuration changes significantly varied latency and energy values given by CACTI-3DD. Exponential and hyperbolical trends proved that for some configurations, such as memory die count, bank size, and bus frequency,  caused a significant impact on latency and energy values. Based on the second part of the experiment, we found out that CoMeT benchmarks demonstrated notable results on the performance, power and thermal results with latency values altered by CACTI-3DD. Higher latency configurations led to slower execution, lower IPC, higher temperatures, and greater energy consumption, especially in memory-intensive workloads like PARSEC-Canneal.
+
+In conclusion, we have successfully shown the variable latency is important for simulation tools such as CoMeT. This makes the toolkit more accurate, realistic and research-prone for early stage design space exploration on thermal issues raised by 3D core memory processors.
+
+\section{Future work}
+\label{sec:future_work}
+
+This research open various research directions in optimizations of 3D stacked memories, one of the main ones being the \textbf{integration of 3D Network-on-Chip (NoC)}:
+
+\begin{itemize}
+    \item Current CACTI-3DD implementation uses course grained and fine grained TSV technology \cite{chen_cacti-3dd_2012} to carry of memory access across various dies within the HMCs. Just like a 3D NoC to enhance latency in the cores of the 3D-CMP using NUCA architecture\cite{deen_2024_3dnoc_nuca_thesis}, HMCs can also be enhanced to use such topology. This enhancement would eventually improve the performance by routing memory access data to travel in the z-direction between various memory dies in addition to the x and y direction within a single die. Enhancements in the memory is essential because memory access is the main performance bottleneck of the high scale memory computing industry and performance hungry AI algorithms.
+\end{itemize}
+
+Moving on, just like Cool3D \cite{wang_cool3d_2025}, further enhancements to cooling algorithms can also we worked on which would contribute in researching about advanced cooling and thermal models by taking advantage of the 3D nature of HMCs. Cool3D uses an Hotspot7.0\cite{hotspot7-cooling} which is an updated version of Hotspot\cite{hospot-tool-paper} used by CoMeT already, enabling it to have support in microfluidic cooling in the inter-die level.
+
+In terms of comparison on pre-RTL tools CoMeT's accuracy could be further measured by comparing with other developed tools such as Cool3D which would give an insight about how thermals vary across both tools. Experimental comparisons between the sub-tools that CoMeT uses can also be carried out, for instance CACTI-3DD\cite{chen_cacti-3dd_2012} could be compared in greater detail against DESTINY. This will help to carry out improvements based on the current advancements and updates in the research community of simulation tools in 3D micro-architecture tools.

@@ -1,0 +1,634 @@
+\chapter{Implementation} % of Variable Latency/Energy
+\label{ch:implementation}
+
+Most of CoMeT's \cite{comet_repo} source code is written in a mix of C++ and python. In this section we will be showing short snippets of code to explain our design source. The code can be found in CoMeT's repository \cite{comet_repo}.
+
+\section{Use of Fixed Latency and Energy}
+
+\subsection{Fixed Latency}
+
+As explained explained earlier the use of latency and energy values for the memory in the 3D processor is fixed. We deduced this by tracking down how the latency in CoMeT is obtained. Firstly, the \codeinline{class DramCntlr : public DramCntlrInterface}\footnote{/common/core/memory\_subsystem/pr\_l1\_pr\_l2\_dram\_directory\_msi/dram\_cntlr.cc} controls the access of memory. The function \codeinline{SubsecondTime DramCntlr::runDramPerfModel(...)} controls the memory access byx checking if any read or write access happens (in the performance model). This function eventually calculates the latency with the function: \codeinline{SubsecondTime DramCntlr::runDramPerfModel()} which belongs to various latency models built for the development of the simulator. The basic version is in \codeinline{SubsecondTime DramPerfModelConstant::getAccessLatency(...)}\footnote{/common/performance\_model/dram\_perf\_model\_constant.h}. The total latency for memory access in this function is obtained by: 
+
+%mintinline[fontsize=\normalsize, bgcolor=white]{C++}
+
+\begin{listing} [H]
+\begin{minted}
+{C++}
+access_latency = queue_delay + processing_time + m_dram_access_cost;
+\end{minted}
+\caption{}
+\label{lst:access-latency}
+\end{listing}
+
+With this formula, we can see that \codeinline{m_dram_access_cost} is obtained directly from the configuration which was manually defined by the user in the CoMeT simulation:
+
+\begin{listing} [H]
+\begin{minted} {C++}
+m_dram_access_cost = SubsecondTime::FS() * static_cast<uint64_t>(TimeConverter<float>::NStoFS(Sim()->getCfg()->getFloat("perf_model/dram/latency")));
+\end{minted}
+\caption{}
+\label{lst:old-access}
+\end{listing}
+
+
+\subsection{Fixed Energy}
+
+The energy CoMeT was using was also fixed, we can see this in the file CoMeT uses to initialize the values transferred by sniper and configure other variables from the CoMeT configuration files: \codeinline{/scripts/memTherm_core.py}.
+
+One of these variables extracted from the configuration is the energy values (read,write and refresh):
+
+\begin{minted} {python}
+energy_per_read_access = float(sim.config.get('memory/energy_per_read_access'))
+energy_per_write_access = float(sim.config.get('memory/energy_per_write_access'))
+...
+energy_per_refresh_access = float(sim.config.get('memory/energy_per_refresh_access'))
+\end{minted}
+
+With all of this being said, we will proceed to depict how we improved this aspect of the simulator by using CACTI-3DD \cite{chen_cacti-3dd_2012}. 
+
+\section{Integration of CACTI-3DD}
+We will be integrating CACTI-3DD \cite{cacti_repo,chen_cacti-3dd_2012} tool into CoMeT. We will be writing cacti instead of CACTI-3DD for further simplicity. Cacti is the "first architecture-level integrated power, area, and timing modeling framework for 3D die-stacked off-chip DRAM main memory." \cite{cacti_repo}. With cacti we are able to model any type of 3D memory (also known as HMC - Hybrid Memory Cube) that can be represented by CoMeT. With this tool we can obtain the variable energy and latency values. 
+
+\subsection{Calculation of Latency and Energy in CACTI} \label{sec:calculation}
+
+After running cacti \cite{cacti_repo} with a defined configuration, it gives the results of different latency and energy components of the memory. The following result structure outputs in the terminal:
+
+\begin{listing}[H]
+\begin{minted} {bash}
+...
+Results:
+Timing Components:
+	   t_RCD (Row to column command delay): 5.43361 ns
+	   t_RAS (Row access strobe latency): 12.1142 ns
+	   t_RC (Row cycle): 14.401 ns
+	   t_CAS (Column access strobe latency): 18.2448 ns
+	   t_RP (Row precharge latency): 2.99454 ns
+	   t_RRD (Row activation to row activation delay): 6.09175 ns
+  Final calculated access time (ns): 21.5552 ns
+Power Components:
+	   Activation energy: 1.11693 nJ
+	   Read energy: 3.30193 nJ
+	   Write energy: 3.30196 nJ
+	   Precharge energy: 1.0125 nJ
+Area Components:
+	   DRAM core area: 46.819 mm2
+	   Area efficiency: 39.862%
+	   DRAM die width: 1.55549 mm
+	   DRAM die height: 26.1493 mm
+TSV Components:
+	   TSV area overhead: 6.144 mm2
+	   TSV latency overhead: 0.707751 ns
+	   TSV energy overhead per access: 0.888236 nJ
+...
+\end{minted}
+\caption{Example CACTI-3DD output Gainestown-3D Configuration \cite{cacti_repo}}
+\label{lst:cacti-output}
+\end{listing}
+
+
+The aforementioned result is divided into 4 different parts: Timing, Power, Area and TSV Components. All components are important to us except the area.
+
+% Old title location
+
+Before giving the answer to the values we used to calculate the final access latency/energy of a 3D memory (3D CMP), we will give context on how data access happens according to \citeauthor{memory-access-2000} \cite{memory-access-2000}.
+
+Accessing data from a HMC (3D DRAM) involves 4 steps: 
+
+\begin{enumerate}
+    \item \textbf{Selecting the memory dies} - This involves the delay in transferring data back and forth between TSV wires (usually low value)
+    \item \textbf{Bank Precharge} - Prepares a new bank to be accessed, this involves resetting the bank back into idle such that another bank could be activated. 
+    \begin{enumerate}
+        \item Carries out operations such as writing back the cached opened row back into the memory array that had been accessed.
+    \end{enumerate}
+    \item \textbf{Row Activation }- Selecting (Activating) the row in which the memory data is stored, this also involves caching the whole row into the row buffer in order to make memory access faster.
+    \item \textbf{Column Activation} - Selecting the column where the memory is stored within the activated row. This involves reading and writing data from it as many times.
+\end{enumerate}
+
+\begin{figure}[h]
+    \centering
+    \begin{minipage}[b]{0.45\textwidth}
+        \centering
+        \includegraphics[width=\textwidth]{images/dram-access-architecture.png}
+        \caption{DRAM Access Organization}
+        \label{fig:DRAM-org}
+    \end{minipage}
+    \hfill
+    \begin{minipage}[b]{0.45\textwidth}
+        \centering
+        \includegraphics[width=\textwidth]{images/dram-statechart.png}
+        \caption{DRAM Access State Chart}
+        \label{fig:DRAM-state}
+    \end{minipage}
+    \caption*{DRAM Access Models}
+\end{figure}
+
+As you can see in figure \ref{fig:DRAM-org},  the steps basically summarize into choosing a matrix (memory bank) and then choosing the coordinate of this matrix (row and column) in order to read and write data from a given address. For further clarification, a simplified state chart of the activation and precharge is shown in figure \ref{fig:DRAM-state} where a given row can be active or idle \cite{memory-access-2000}. This basic knowledge will allow us to understand clearly how variable latency and energy can be calculated.
+
+
+\subsubsection{Calculation of Final Variable Latency}
+
+The calculation of the final variable latency is done with a combination of timing parameters obtained from the timing and TSV components which was shown in listing \ref{lst:cacti-output}. Lets consider the meaning of these cacti timing components in order to explain which one we need for the calculation of the final variable latency. In the following list we will understand the meaning based on \citeauthor{timing-components-2024} \cite{timing-components-2024}:
+
+\begin{itemize}
+    \item \textbf{t\_RCD (Row to Column Command Delay) }- Minimum delay between row activation and read write command to any memory bank.
+    \item \textbf{t\_RAS (Row access strobe latency)} - Minimum time between row activation and bank precharge to any given memory bank.
+    \item \textbf{t\_RC (Row cycle) }- The minimum delay between two consecutive row activation commands.
+    \item \textbf{t\_CAS (Column access strobe latency)} - Delay between issuing a read and obtaining the data.
+    \item \textbf{t\_RP (Row precharge latency) }- Time required to precharge a row.
+    \item \textbf{t\_RRD (Row activation to row activation delay) }- Minimum delay between row activation and read write command to a memory bank within the same rank.
+\end{itemize}
+
+In this situation, simulating any scheduling/optimization policies to carry out minimal number of row activations is out of the scope of this thesis. Hence, we will be following a \textbf{closed scheduling page policy} which means that the row buffer is precharged (closed) immediately after the read/write operation (memory access) \cite{memory-access-2000}. 
+
+The calculation of  the total memory access latency involves transfer latency and DRAM time taken to read from a memory bank. Transfer latency is calculated by including the time it takes to transfer all the cache block from memory to the processor. This involves counting the number of bursts - in order words, the sequential data transfers required to move a certain amount of data though a memory bus - and multiplying it with the frequency of the memory bus to find the transfer latency between the processor and the memory bank. Frequency of the bus is changed into the latency, this is done by its reciprocal and multiplying it by 1000 such that the MHz can be converted into nanoseconds. This is then added to the TSV latency because if the DRAM is a 3D stacked memory the TSV also adds up to the latency to reach to the destined memory die. Hence, transfer latency is: 
+
+\[\text{Burst Count} = \text{Cache Block Size(bytes)} / \text{Memory Data Width (Bytes)}\]
+
+\[\text{Bus Latency} = \dfrac{1}{\text{Bus Frequency (MHz)}} * 1000\]
+
+\[\text{Transfer Latency} = (\text{Burst Count } * \text{Bus Latency}) + \text{TSV Latency} \]
+
+In order to calculate the memory access as a close page policy, as explained earlier, we will use t\_RC because "bank precharge, row activation, and column access, are executed consecutively." \cite{timing-components-2024}. Hence final latency will equal to:
+
+\[
+\text{Final Latency} = \text{t\_RC} + \text{Transfer Latency}
+\]
+
+
+\noindent By taking the example from listing \ref{lst:cacti-output} we calculate that the final variable latency is:
+
+\[
+\text{Cache Block Size (Bytes)} = 64
+\]
+\[
+\text{Memory Data Width (Bytes)} = 16
+\]
+\[
+\text{Burst Count} = \frac{64}{16} = 4
+\]
+\[
+\text{Bus Frequency} = 400\ \text{MHz}
+\]
+\[
+\text{Bus Latency} = \frac{1000}{400\ \text{MHz}} = 2.5\ \text{ns}
+\]
+\[
+\text{Transfer Latency} = (4 \times 2.5\ \text{ns}) + 0.707751\ \text{ns} = 10.707751\ \text{ns}
+\]
+\[
+\text{Final Latency} = 14.401\ \text{ns} + 10.707751\ \text{ns} = 25.108751\ \text{ns}
+\]
+
+\subsubsection{Calculation of Final Variable Read/Write Energy}
+
+To calculate the final Read/Write energy we use the power components from the cacti results in figure \ref{lst:cacti-output}. We can see from the beginning of the section that a DRAM requires: row activation, column activation, involving the read and write, and precharge energy. The read/write energy is dependent on the burst count because, as explained before, it is calculated based on the number of sequential transfers required for fetching or storing the entire cache \cite{memory-access-2000}.
+
+\[
+\text{Total R/W Energy} = \text{Activation Energy} + (\text{Burst Count} \times \text{R/W Energy}) + \text{Precharge Energy}
+\]
+
+\noindent By taking the example from listing \ref{lst:cacti-output}  we calculate that the final variable read and write energy is:
+
+\[
+\text{Cache Block Size (Bytes)} = 64
+\]
+\[
+\text{Memory Data Width (Bytes)} = 16
+\]
+\[
+\text{Burst Count} = \frac{64}{16} = 4
+\]
+\[
+\text{Total Read Energy} = 1.11693\ \text{nJ} + (3.30193\ \text{nJ} \times 4) + 1.0125\ \text{nJ} = 15.33715\ \text{nJ}
+\]
+\[
+\text{Total Write Energy} = 1.11693\ \text{nJ} + (3.30196\ \text{nJ} \times 4) + 1.0125\ \text{nJ} = 15.33727\ \text{nJ}
+\]
+
+Now that we understand how cacti can be used to calculate variable latency and energy we are one step closer to completing requirement \ref{req:R1} and implement the integration of cacti in a correct way. Lets move on to how cacti was integrated in CoMeT's source code \cite{cacti_repo, comet_repo}.
+
+
+\subsection{Integration of CACTI into CoMeT}
+
+CoMeT simulator executions require at least one configuration file manually inputted by the user, this however is not the only configuration file that is used. CoMeT, by default, in all executions have \textit{base.cfg}\footnote{config/base.cfg} configuration as a base to make sure that the important configuration parameters are present. In the manual present in the CoMeT repository\cite{comet_repo}, we saw that the user can easily manipulate DTM policies with great facility by the use of flags in the configuration file. This will eventually uncomment and comment file based on flags with the following structure: \textit{\textless configuration\textgreater \# cfg:\textless Flag Name\textgreater }. Hence, in the base.cfg configuration we made an extra section to store DRAM configuration related to cacti in path \codeinline{[perf_model/dram/cacti]}. The following code snipped shows the modified base.cfg in order to toggle cacti easily using flags:
+
+
+\begin{listing} [H]
+\begin{minted} {ini}
+...
+[perf_model/dram/cacti]
+enable_cacti = true # Enable CACTI cache model, default is true
+#enable_cacti = false # cfg:disable_cacti
+file_name = "cacti-customized" # Default file
+#file_name = "3DDRAM_customized" # cfg:custom_cacti_config
+...
+\end{minted}
+\caption{}
+\label{lst:comet-config-change}
+\end{listing}
+
+In this case, with \textbf{perf\_model/dram/cacti/enable\_cacti = true}, the dynamic Cacti execution is turned on by default. However, if \textbf{disable\_cacti} flag is used, the original fixed latency version is used and Cacti will not run. The use of flags is done in \textit{simulationcontrol/run.py}. Example of flags are shown bellow:
+
+\begin{minted} {python}
+def test_with_cacti():
+    runlib.run([], runlib.get_instance('splash2-barnes', parallelism=4, input_set='test'))
+
+def test_without_cacti():
+    runlib.run(['disable_cacti'], runlib.get_instance('splash2-barnes', parallelism=4, input_set='test'))
+\end{minted}
+
+Since in listing \ref{lst:old-access} the latency and energy values are accessed from the configuration files mentioned in the beginning of this subsection. We decided that the best approach will be to also store the variable latency and energy values in the configuration file just like the fixed energy values. The manipulation and setting up of the configuration is done when the simulator is being initialized just before the execution of the benchmark itself. This is done in \textit{simulator.cc}\footnote{common/system/simulator.cc} in the \codeinline{Simulator::setConfig(...)} function just before the final configuration is declared in line 19.
+
+\begin{minted} [linenos] {C++} 
+
+void Simulator::setConfig(config::Config *cfg, Config::SimulationMode mode)
+{
+
+   if(ROOT_DIR.empty()) {
+      fprintf(stderr, "[CACTI] Error: Root directory not found.\n");
+      disableCacti(cfg);
+   } else {
+      printf("[CACTI] Project root directory: %s\n", ROOT_DIR.c_str());
+
+      if(cfg->getBool("perf_model/dram/cacti/enable_cacti") == true) {
+         printf("[CACTI] Executing cacti\n");
+         setCacti(cfg);
+      } else {
+         printf("[CACTI] Cacti is disabled.\n");
+      }
+   }
+
+   m_config_file = cfg;
+   m_mode = mode;
+
+}
+
+\end{minted}
+
+With this we have the ability to check during the CoMeT simulation runtime if CoMeT will use the fixed, user defined, latency/energy values or the variable latency/energy values calculated by cacti in runtime. This is just done by checking the \codeinline{perf_model/dram/cacti/enable_cacti}. Hence, with this change we have completed requirement \ref{req:R1} which involved toggling cacti in a user friendly way.
+
+As you can see above we will be mainly executing cacti in the \codeinline{setCacti(cfg);} function. Where we will edit the configuration of cacti, execute cacti and then design a basic lexer to copy the relevant cacti configuration into the CoMeT configuration. In the following listing the \codeinline{setCacti(...)} function is shown:
+
+
+\begin{listing} [H]
+\begin{minted} {C++}
+void setCacti(config::Config *cfg)
+{
+   String cactiLocation = findCactiFile(cfg);
+   if (!cactiLocation.empty())
+   {
+
+      if(modifyCactiFile(cactiLocation, cfg) == false) {
+         disableCacti(cfg);
+         return;
+      }
+
+      String CACTI_OUT = cfg->getString("general/output_dir") + "/" + cfg->getString("perf_model/dram/cacti/file_name") + ".cfg" + ".out";
+
+      if(runCacti(cactiLocation, CACTI_OUT) == false) {
+         disableCacti(cfg);
+         return;
+      }
+
+      printf("[CACTI] Generating output configuration file\n");
+      String outputConfigFile = makeConfig(CACTI_OUT, cfg);
+      if (outputConfigFile.empty()) {
+         disableCacti(cfg);
+         return;   
+      }   
+      printf("[CACTI] CACTI config file created\n");  
+
+      addCactiConfig(outputConfigFile, cfg);
+
+      printf("[CACTI] Calculating final latency and read/write energy\n");
+
+      if(calculateFinalValues(cfg) == false) {
+         fprintf(stderr, "[CACTI] Error: Failed to calculate final values\n");
+         disableCacti(cfg);
+         return;
+      }
+      printf("[CACTI] Final values calculated\n");
+
+      printf("[CACTI] CACTI finished successfully\n");
+
+   }
+   else
+   {
+      fprintf(stderr, "[CACTI] Failed to set Cacti because configuration file could not be found.\n");
+      disableCacti(cfg);
+   }
+}
+\end{minted}
+\caption{}
+\label{lst:main-cacti-function}
+\end{listing}
+
+This function carries out the main integration of cacti. It does the following things in chronological order:
+
+\begin{enumerate}
+    \item Finds the cacti configuration file location.
+    \item Modifies the main variables of the cacti configuration file to be the same as the CoMeT configuration.
+    \item Runs cacti and shows the location in which the output configuration is stored to add it onto the CoMeT configuration.
+    \item The final output configuration is added onto CoMeT.
+    \item Final variable latency and energy values are calculated based on cacti's values. This follows by adding the final calculated values into the CoMeT configuration.
+\end{enumerate}
+
+Lets consider these steps one by one, firstly, CoMeT eventually have to look for an executable configuration file from cacti and check if it exists. In the CoMeT configuration shown in listing \ref{lst:comet-config-change}  we have also declared, in \codeinline{perf_model/dram/cacti/file_name}, the name of the cacti configuration that CoMeT should look for. We made a cacti configuration file, that works as a default configuration, called \textbf{cacti-customized.cfg} which follows the configuration that the main founder of the CoMeT toolkit set up \cite{comet_paper_2017}.
+
+\begin{listing} [H]
+\begin{minted} {C++}
+String findCactiFile(config::Config *cfg)
+{
+   String outDir = cfg->getString("general/output_dir") + "/" + cfg->getString("perf_model/dram/cacti/file_name") + ".cfg";
+   String configDir = Simulator::ROOT_DIR + "/config_cacti/" + cfg->getString("perf_model/dram/cacti/file_name") + ".cfg";
+
+
+   if (access(outDir.c_str(), F_OK) == 0)
+   {
+      printf("[CACTI] Cacti is running with config file: %s\n", outDir.c_str());
+      return outDir;
+   }
+
+   if (access(configDir.c_str(), F_OK) == 0)
+   {
+      printf("[CACTI] Configuration file found: %s\n", configDir.c_str());
+      return configDir;
+   }
+
+   return "";
+}
+\end{minted}
+\end{listing}
+
+We followed the same structure and rules for the CoMeT configuration files where configuration files could be in a designed folder (\textit{config/}) or in the output directory where the benchmark is stored and usually where all the log files will be created. For cacti we have created extra folder in the root directory called \textit{config\_cacti/} directory for storing all cacti configuration. In \codeinline{String findCactiFile(...)} function we therefore check if the given named cacti configuration file exists. With this change we have the freedom to make any kind cacti configuration enabling the user to explore the design space of the HMC as much as possible. Thus requirement \ref{req:R4} is completed successfully. There are some variables that will change automatically with the execution of cacti inside of CoMeT due to the calibration of both configuration files, this will be explained in the next step.
+
+Second, if the the cacti file is located we proceed to match the CoMeT configuration to the cacti configuration. This means modifying the configuration variables that both have in common.
+
+\begin{listing} [H]
+\begin{minted} {C++}
+
+bool addValues(const std::string& cactiLocation, std::unordered_map<std::string, std::string>& newValues) {
+   ...
+   while (std::getline(input, line)) {
+      bool modified = false;
+      if (!line.empty() && line[0] == '-') {
+
+         for(auto& pair : newValues) {
+            std::string key = pair.first;
+            std::string value = pair.second;
+
+            if(line.find(key) != std::string::npos && line.find("NUCA") == std::string::npos) {
+               //printf("[CACTI] Found key: %s\n", key.c_str());
+               std::string newLine = "-" + key + " " + value + "\n";
+               //printf("[CACTI] Replacing line: %s with %s\n", line.c_str(), newLine.c_str());
+               buffer << newLine;
+               newValues.erase(key);
+               modified = true;
+               break;
+            }
+         }
+      }
+      if (!modified) {
+         buffer << line << '\n'; // keep original line if not modified
+      }
+   }
+   input.close();
+   ...
+}
+
+
+bool modifyCactiFile(String cactiLocation, config::Config *cfg)
+{
+   printf("[CACTI] Modifying CACTI file: %s\n", cactiLocation.c_str());
+   std::ifstream readFile(cactiLocation.c_str());
+   if (!readFile.is_open()) {
+      fprintf(stderr, "[CACTI] Error: Failed to open CACTI file for reading\n");
+      return false;
+   }
+
+   std::unordered_map<std::string, std::string> newValues;
+   newValues["Core count"] = std::to_string(cfg->getInt("general/total_cores"));
+   if (cfg->getInt("memory/num_banks") % cfg->getInt("memory/banks_in_z") != 0) {
+      fprintf(stderr, "[CACTI] Error: Number of banks is not divisible by number of stacked dies\n");
+      return false;
+   } else {
+      newValues["UCA bank count"] = std::to_string(cfg->getInt("memory/num_banks") / cfg->getInt("memory/banks_in_z"));
+
+      newValues["size (Gb)"] = std::to_string((float)(cfg->getInt("memory/num_banks") * cfg->getInt("memory/bank_size")) / 1024.0f);
+      newValues["block size (bytes)"] = std::to_string(cfg->getInt("perf_model/l3_cache/cache_block_size"));
+
+      newValues["stacked die count"] = std::to_string(cfg->getInt("memory/banks_in_z"));
+
+      if(addValues(cactiLocation.c_str(), newValues) == false) {
+         fprintf(stderr, "[CACTI] Error: Failed to modify CACTI file\n");
+         return false;
+      }
+      return true;
+   }
+}
+
+\end{minted}
+\caption{}
+\label{lst:lexer-cacti}
+\end{listing}
+
+As you can see in listing \ref{lst:lexer-cacti}, in our analysis the only relevant variables that we could find in common were total \textbf{number of cores, number of memory banks, size of the DRAM, cache block size and number of stacks in the DRAM}. Other high level variables can still be manipulated manually for a given cacti configuration file. The function \codeinline{bool modifyCactiFile(...)} prepares an unordered\_map where the exact names of the cacti configuration and its values is stored. The bank count in the cacti configuration is stored per memory die therefore we have to check whether the total number of banks stored in CoMeT is divisible by the total number of layers in the DRAM. This is because we are not able to have decimal number of banks. The size of the DRAM is calculated by the multiplication of bank size and total number of memory banks. The size is given in Gb,  hence total size is divided by 1024.
+
+When all values are stored in the map the \codeinline{bool addValues(...)} function is executed to change the actual values of the target cacti file. Here the the file is opened and the number of lines is iterated until an uncommented configuration is found which is present in the unordered\_map. To check if a variable is uncommented the first character of the line needs to start with \textit{'-'} character and is not an empty line. If the map values and the variable match, the line is modified with new value present in the unordered\_map. 
+
+With listing \ref{lst:lexer-cacti} we have successfully managed to have the same values for the common variables between CoMeT and cacti. We have hence successfully completed requirement \ref{req:R3} and made the model more accurate by trying to get the closest configuration.
+
+Finally, in step 3 the cacti is executed as it can be seen by the \codeinline{bool runCacti(cactiLocation, CACTI_OUT)} function in listing \ref{lst:main-cacti-function}. In this function, cacti is run with the target cacti configuration found and modified previously. The function also makes sure that the \textit{.cfg.out} file is moved to the output directory (\textit{CACTI\_OUT}). The complete function can be seen in the appendix bellow. 
+
+The cacti output configuration with the cfg.out extension is stored in a csv format. Therefore, the \codeinline{String outputConfigFile = makeConfig(CACTI\_OUT, cfg);} function was made to convert this output file into a configuration file that could be parsed into a CoMeT configuration.
+
+\begin{minted} {C++}
+String makeConfig(String CACTI_OUT, config::Config *cfg)
+{
+   String outputConfigFile = cfg->getString("general/output_dir") + "/" + "cacti_output.cfg";
+   if (access(CACTI_OUT.c_str(), F_OK) != 0) {
+      fprintf(stderr, "[CACTI] Error: CACTI output file not found\n");
+      return "";
+   }
+   if(access(outputConfigFile.c_str(), F_OK) == 0) {
+      printf("[CACTI] Overwriting existing CACTI config file: %s\n", outputConfigFile.c_str());
+   } else {
+      printf("[CACTI] Creating new CACTI config file: %s\n", outputConfigFile.c_str());
+   }
+
+...
+   
+   std::vector<String> keys;
+
+   char* c_line = new char[line.size() + 1];
+   std::strcpy(c_line, line.c_str());
+
+   char* token = std::strtok(c_line, ",");
+   while (token != NULL) {
+      String key = token;
+      keys.push_back(key);
+      token = std::strtok(NULL, ","); 
+   }
+
+...
+   
+   outFile << "[perf_model/dram/cacti]" << std::endl;
+   outFile << "tech_node = " << keys[0] << std::endl;
+   outFile << "capacity = " << keys[1] << std::endl;
+   outFile << "number_of_banks = " << keys[2] << std::endl;
+   outFile << "associativity = " << keys[3] << std::endl;
+   outFile << "output_width = " << keys[4] << std::endl;
+   outFile << "access_time = " << keys[5] << std::endl;
+   outFile << "random_cycle_time = " << keys[6] << std::endl;
+   outFile << "dynamic_search_energy = " << keys[7] << std::endl;
+   outFile << "dynamic_read_energy = " << keys[8] << std::endl;
+   outFile << "dynamic_write_energy = " << keys[9] << std::endl;
+   outFile << "standby_leakage_per_bank = " << keys[10] << std::endl;
+   outFile << "area = " << keys[11] << std::endl;
+
+   ...
+
+   return outputConfigFile;
+   
+}
+\end{minted}
+
+In the listing above, the configuration file is generated in a format that can be parsed by the CoMeT parser via the \codeinline{handle_args::handle_arg(...)} function. The makeConfig function above reads the data from the cfg.out csv file that was made by the cacti run and makes a file called "\textit{cacti\_output.cfg}" in the output directory where various important variables relevant to the calculation are stored in \codeinline{[perf_model/dram/cacti]}.
+
+\begin{minted} {ini}
+[perf_model/dram/cacti]
+tech_node = 50
+capacity =  8
+number_of_banks =  16
+associativity =  1
+
+...
+
+tag_array_area_efficiency =  N/A
+data_width =  16
+activation_energy =  1.11693
+read_energy =  3.30193
+write_energy =  3.30196
+precharge_energy =  1.0125
+row_cycle_time =  14.401
+TSV_latency =  0.707751
+bus_frequency =  400
+\end{minted}
+
+By this lexing and parsing implementation to create a cacti configuration, we have successfully completed requirement \ref{req:R5}. We are able to see the cacti output configuration in a user friendly way. The final merged configuration is also given in the final configuration made by CoMeT called \textit{sim.cfg} which is generated in the output directory where the benchmark is held.
+
+Initially, cacti did not have some of the relevant variables in the output file. The relevant variables we need are present in section \ref{sec:calculation} where we explain the calculation of the variable latency/energy values. In io.cc\footnote{CoMeT/cacti/io.cc} file inside of cacti, the input and output is made. We had to modify the \codeinline{io::output_data_csv(...)} where we had to add certain variables to the output file including \textbf{Data Width, Activation Energy, Read energy, Write energy, Precharge energy, Row Cycle time, Transfer Latency and Bus Frequency}. Changes are shown in appendix \ref{ch:appendix-cacti}.
+
+\begin{minted} {C++}
+
+void addCactiConfig(String outputConfigFile, config::Config *cfg){
+
+
+   config::ConfigFile *cfgFile = dynamic_cast<config::ConfigFile *>(cfg);
+
+   if (cfgFile) {
+      String arg = "--config=" + outputConfigFile;
+      handle_generic_arg(arg, *cfgFile);
+   } else {
+      fprintf(stderr, "Failed to cast `Config` to `ConfigFile` in addCactiConfig.\n");
+      disableCacti(cfg);
+   }
+
+   return;
+}
+\end{minted}
+
+After this as explained earlier the output configuration is made so that the \codeinline{handle_args::handle_args(...)} can merge this into the existing configuration in CoMeT. 
+
+Once the, cacti configuration is processed into CoMeT, final values are calculated based on what we saw in section \ref{sec:calculation}. The \codeinline{bool calculateFinalValues(...)} calculates the latency and energy values based on the variables obtained by cacti which are now present in CoMeT.
+
+\begin{minted} {C++}
+bool calculateFinalValues(config::Config *cfg) {
+   ...
+   float rowCycleTime = cfg->getFloat("perf_model/dram/cacti/row_cycle_time");
+   float TSVLatency = cfg->getFloat("perf_model/dram/cacti/TSV_latency");
+   float busFrequency = cfg->getFloat("perf_model/dram/cacti/bus_frequency");
+   ...
+   float finalEnergyPerRefresh = activationEnergy + prechargeEnergy;
+   int burstCount = ceil((double) blockSize / dataWidth);
+
+   float finalReadEnergy = finalEnergyPerRefresh +  (burstCount * readEnergy);
+   float finalWriteEnergy = finalEnergyPerRefresh +  (burstCount * writeEnergy);
+
+   float transferLatency = TSVLatency + (burstCount * (1000.0 / busFrequency));
+   ...
+   float finalLatency = rowCycleTime + transferLatency;
+
+   cfg->set("perf_model/dram/cacti/final_read_energy", finalReadEnergy);
+   cfg->set("perf_model/dram/cacti/final_write_energy", finalWriteEnergy);
+   cfg->set("perf_model/dram/cacti/final_latency", finalLatency);
+   cfg->set("perf_model/dram/cacti/final_energy_per_refresh", finalEnergyPerRefresh);
+   cfg->set("perf_model/dram/cacti/burst_count", (SInt64)burstCount);
+
+   return true;
+}
+\end{minted}
+
+We can see that final values such as final read/write energy and latency and other secondary calculation results such as burst count are stored in the configuration using the \codeinline{cfg::set(...)} function. We have successfully managed to add final latency variables in the \codeinline{perf_model/dram/cacti/} CoMeT configuration location.
+
+Finally, in the listing bellow, we can see that in performance models and thermal models we showed before, the latency and thermal variables have been adapted to use the variable configuration in the case where cacti had been activated.
+
+\begin{minted} {C++}
+
+DramPerfModelConstant::DramPerfModelConstant(...)
+{
+    ...
+    if(Sim()->getCfg()->getBool("perf_model/dram/cacti/enable_cacti"))  {
+      printf("\n[ACCESS]Varibale Latency\n");
+      m_dram_access_cost = SubsecondTime::FS() * static_cast<uint64_t>(TimeConverter<float>::NStoFS(Sim()->getCfg()->getFloat("perf_model/dram/cacti/final_latency")));
+   }
+   else {
+      printf("\n[ACCESS]Fixed Latency\n");
+      m_dram_access_cost = SubsecondTime::FS() * static_cast<uint64_t>(TimeConverter<float>::NStoFS(Sim()->getCfg()->getFloat("perf_model/dram/latency")));
+   }
+}
+
+\end{minted}
+
+\begin{minted} {python}
+"""
+memTherm_core.py
+"""
+...
+energy_per_read_access = float(sim.config.get('memory/energy_per_read_access'))
+energy_per_write_access = float(sim.config.get('memory/energy_per_write_access'))
+energy_per_refresh_access = float(sim.config.get('memory/energy_per_refresh_access'))
+
+if(sim.config.get_bool('perf_model/dram/cacti/enable_cacti')):
+  energy_per_read_access = float(sim.config.get('perf_model/dram/cacti/final_read_energy'))
+  energy_per_write_access = float(sim.config.get('perf_model/dram/cacti/final_write_energy'))
+  energy_per_refresh_access = float(sim.config.get('perf_model/dram/cacti/final_energy_per_refresh'))
+  print("Using CACTI for energy calculation read energy %f, write energy %f and refresh energy %f \n" % (energy_per_read_access,energy_per_write_access, energy_per_refresh_access))
+
+\end{minted}
+
+At last, with this we have completed our main requirement, requirement \ref{req:R2}, which was to successfully implement cacti configuration and easily enable and disable the configuration without any errors. 
+
+\begin{minted} {C++}
+void disableCacti(config::Config *cfg) {
+
+   printf("[CACTI] Disabling CACTI\n");
+
+   config::ConfigFile *cfgFile = dynamic_cast<config::ConfigFile *>(cfg);
+
+   String cmd = "--perf_model/dram/cacti/enable_cacti=false";
+
+   if (cfgFile) {
+      handle_generic_arg(cmd, *cfgFile);
+   } else {
+      fprintf(stderr, "Failed to cast `Config` to `ConfigFile` in addCactiConfig.\n");
+   }
+
+   return;
+
+}
+\end{minted}
+
+Throughout the implementation we have made various checks to make sure that cacti runs without any errors in the CoMeT configuration. If any error ever happens we also built a function called \codeinline{void disableCacti(...)}that disables cacti and proceeds with the old fixed value version. This is done by changing \textit{enable\_cacti} back to false. As it can be seen in the other listings, this function is used various times for error testing.
+
+With this chapter we have given the answer to research question \ref{RQ:1} how can we implement variable latency/energy in CoMeT. In short words, this has been done with the integration of CACTI-3DD \cite{cacti_repo,comet_repo} in a dynamic and user-friendly way.

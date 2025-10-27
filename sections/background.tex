@@ -1,0 +1,88 @@
+\chapter{Background}
+\label{ch:background}
+
+\section{Terminology}
+This chapter will present the necessary background information for this thesis. See table \ref{tab:terminology} for the list of basic terminology that will be used throughout the thesis.
+
+\begin{table}[h]
+\centering
+\begin{tabularx}{\textwidth}{|l|X|}
+\hline
+\textbf{Term} & \textbf{Definition} \\
+\hline
+\textbf{3D CMP (3D Core-Memory Processor)} & Processor architecture where the core and memory components are vertically stacked. This 3D integration reduces interconnect lengths and improves bandwidth at the cost of increased thermal density. \\
+\hline
+\textbf{HMC (Hybrid Memory Cube)} & A 3D-stacked DRAM architecture that enables multiple layers of memory to be placed on top of a logic (core) layer. \\
+\hline
+\textbf{TSV (Through-Silicon Via)} & Vertical connection that links memory dies of the HMC, enabling high-speed data communication between different layers of the 3D CMP. \\
+\hline
+\textbf{Memory Access Latency} & Delay introduced from the time the 3D CMP requests data from memory until it is received. This includes DRAM timing, TSV delay, and interconnect latency. \\
+\hline
+\textbf{Closed Page Policy} & DRAM access policy in which the activated row is closed (precharged) immediately after each memory access. \\
+\hline
+\textbf{DTM (Dynamic Thermal Management)} & Runtime mechanism that monitors and controls processor temperature to prevent thermal throttling and ensure safe operation. \\
+\hline
+\end{tabularx}
+\caption{Terminology}
+\label{tab:terminology}
+\end{table}
+
+
+\section{CoMeT: Core and Memory Interval Simulator Tool-chain}
+
+Simulation software are essential for the field of scientific research and the designing industry. They provide numerous advantages such as "cost, time and flexibility" \cite{yi_simulation_2006} especially for undergoing enhancements and manufacturing new technologies. During the development of innovative computer architectures, silicon chip manufacturers rely on simulators in order to save the cost of manufacturing various defected processors. These would also save time in manufacturing some architecture that might not even be used.
+
+In this thesis, we will be working on \textbf{CoMeT} \cite{comet_repo} - Core and Memory interval Thermal simulation toolchain - a multi-core processor simulation tool produced by \citeauthor{comet_paper_2017} and their paper \citetitle{comet_paper_2017} \cite{comet_paper_2017}. CoMeT is the first ever state-of-the-art simulation tool that enables users to simulate and analyze the thermal behavior of a  stacked memory architecture together with the logic unit of computer systems. This toolkit has the freedom of choosing between 4 different core-memory configurations:
+
+\begin{itemize}
+    \item \textbf{Off-chip 2D core-memory processor} (2D-ext): Traditional configuration where 2D DRAM and cores are separated on different chips.
+    \item \textbf{Off-chip 3D core-memory processor} (3D-ext): Configuration where memory is a stacked (3D) memory, and it is still separate from the cores.
+    \item \textbf{2.5D processor} (2.5D): Where 2D cores and stacked (3D) memory are placed within the same package interconnected with an interposer which reduces any off-chip interconnect delay.
+    \item \textbf{3D stacked processor} (3D-stacked): Cores and stacked (3D) memory are stacked together vertically to achieve the lowest interconnect delay and highest density.
+\end{itemize}
+
+The aforementioned configurations are also shown in figure \ref{fig:comet-config} which enable us to see clearly how each configuration is arranged. These 4 configurations can be simulated with variable number of cores, memory banks and layers.
+
+\begin{figure}
+    \centering
+    \includegraphics[width=0.75\linewidth]{images/comet_processor_cofigurations.png}
+    \caption{Range of Core-memory Configurations from CoMeT \cite{comet_paper_2017}}
+    \label{fig:comet-config}
+\end{figure}
+
+As explained earlier, the importance of simulators is to mainly allow computer architectures, that are too costly to manufacture, to be tested by benchmarks. 
+
+\section{The dark silicon problem}
+
+3D stacked processor is a technology that have been developed recently, over the last few years, and is still not developed enough to work as a mainstream computer architecture. Using this architecture brings benefits but there are still a few limitations - 
+
+\subsection{Advantages}
+\begin{enumerate}
+    \item \textbf{Migrate the "memory wall" problem} - The memory wall is the issue related to computer architecture performance increasing until a "memory wall" is reached. This memory wall refers to the limitation in advancements in memory, leaving computer architecture dependent only on memory speed. The 3D architecture removes this gap due to the decrease in latency and bandwidth in memory access from the logic unit\cite{memory-wall-problem-2010}.
+    \item \textbf{Reduction in Latency and Energy Consumption} - As technology continues to be faster and more dense 2D multi-processors are being limited by the wire length in memory access. 3D architectures shorten this wire length interconnection which result in low latency and energy consumption. \cite{yixian_resource_aware_scheduling_3D_2024}
+    \item \textbf{Increased memory bandwidth} - As explained earlier layering the cores of a computer architecture would eventually involve TSV connections between the layers which would allow greater bandwidth.
+    \item \textbf{Support for heterogeneous integration} - There is a higher flexibility for chip designs because different components such as core and memory can be arranged in different structures and layers. 
+    \item \textbf{Smaller form factor} - Core and memory layer are compact into a single component allowing the architecture to be more dense, this allows fewer cost in manufacturing and increase in security due to complications in isolating a single component or reverse engineer a single layer from the multi-processor.
+\end{enumerate}
+
+\subsection{Disadvantages}
+According to \citeauthor{thermal-optimizations-2019} \cite{thermal-optimizations-2019}, the major significant challenge that is holding this 3D architecture back from general use are \textbf{issues with high temperatures} due to lack of surface area to cool down such a high power density architecture. The following are secondary drawback that arise from this thermal issue.
+\begin{enumerate}
+    \item \textbf{Reduction of throughput} - Since high temperatures reach easily and in a shorter time, throughput decreases more than 2D structures and cause throttling \cite{lower-throughput-amdahl}.
+    \item \textbf{Extra energy consumption} - High temperature greatly affect the power and energy in the form of leakage power from the processors which result into unnecessary extra energy \cite{leakage-power-2003}.
+    \item \textbf{Decrease in reliability} - There are errors in reliability in the DRAM because of voltage fluctuations and thermal coupling. This occurs because both the cores and the memory of the processor is staked on top of each other.
+    \item \textbf{Lower lifespan} - According to the observation made by \citeauthor{lifespan-3Dprocessors} \cite{lifespan-3Dprocessors}, processor components that have a high level of peak temperature or variability in temperature could result in result in an acceleration of aging and decaying compared to 2D structures that do not have these issues.
+\end{enumerate}
+
+As seen with the disadvantages having a stacked architecture gives rise to the dark silicon problem \cite{yixian_resource_aware_scheduling_3D_2024} preventing parts of the processor to be activated constantly due to thermal and power issues. By solving the the previously mentioned issues, this 3D architecture can allow a step closer into breaking this major global problem especially with the emergence of AI which require powerful computer architectures. 
+
+The use of 3D CMPs aligns with the trend predicted by Moore's law, which predicts that technical advances in microchips will include denser microchips, higher performance and lower size. Especially in 3D stacked architectures, the use of TSVs which also allows communication between layers improves the performance in terms of latency and having further miniaturization \cite{moores-law-2006}. 
+
+\section{Simulation}
+
+As explained during the introduction and the beginning of this background chapter, CoMeT \cite{comet_paper_2017} is an essential tool because it simulates promising architectures that will benefit and improve the industry of silicon chips with its 3D architecture. \citeauthor{simulation_survey_2019} \cite{simulation_survey_2019} explains that "In computer architecture, the main goal of simulation is to model new research ideas for parts of a computer system or a complete computer system and estimate the performance improvements and/or power consumption". The author concludes that there is a concern in simulation where the accuracy of these computer architecture simulation is sometimes compromised with other improvements such as time take to carry out a simulation. This will eventually decrease the realism and fidelity of the simulator because the results of such simulations would not match to real-life results that the physically build architecture will make \cite{yi_simulation_2006, simulation_survey_2019}.
+
+Hence, keeping this section into account, in this thesis we will be improving CoMeT toolkit in terms of accuracy and flexibility \cite{simulation_survey_2019}. In the following chapters we will indicate how this can be possible and how this can be measured.
+
+
+

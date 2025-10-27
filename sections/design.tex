@@ -1,0 +1,109 @@
+\chapter{Design}
+\label{ch:design}
+
+%Depending on your subject, you might need multiple research chapters. Moreover, depending on how the research questions are linked, you may need to answer them one by one and then connect the answers into a final discussion chapter. 
+
+%See Canvas for examples of theses with various approaches to structuring the research content.
+
+In this section we will be giving the answer to the first research question: 
+
+\begin{itemize}
+    \item \textbf{How can the CoMeT toolkit be leveraged to dynamically support variable memory access latency and read/write energy in 3D core-memory processor simulations?}
+\end{itemize}
+
+The first step we took for finding this gap about the limitation in variable latency and energy is to look at what sub-tools CoMeT uses and how they would affect the final result of the implementation. Then, we looked at how we can fill this gap and solve the problem.
+
+\section{CoMeT Analysis}
+
+As explained earlier, CoMeT \cite{comet_paper_2017} is a tool which allow simulations of 2D ext, 2.5D, 3D ext and 3D stacked configuration enabling users to see thermal and performance of a given configuration. CoMeT uses 4 sub-tools to carry out such simulations:
+
+\begin{enumerate}
+    \item \textbf{Sniper} \cite{sniper-tool-paper}: Provides performance based interval simulation of the workload. It keeps track of the access counts across different components. Also extended in CoMeT to keep track of the access count of the memory.
+    \item \textbf{McPat} \cite{mcpat-tool-paper}: Calculates power for the cache based on the technology and architecture parameters.
+    \item \textbf{CACTI} \cite{chen_cacti-3dd_2012}: Calculates the memory access latency and energy that CoMeT uses for thermal and performance evaluation.
+    \item \textbf{Hospot} \cite{hospot-tool-paper}: Tool used to simulate the the thermal temperature based on the performance and power values calculated from the other tools.
+\end{enumerate}
+
+\begin{figure}[h!]
+\centering
+  \begin{subfigure}[b]{1\linewidth}
+    \centering
+    \includegraphics[width=\linewidth]{images/comet-workflow.png}
+    \caption{CoMeT Workflow \cite{comet_paper_2017}}
+    \label{fig:comet-workflow}
+  \end{subfigure}
+  \hfill
+  \begin{subfigure}[b]{1\linewidth}
+    \centering
+    \includegraphics[width=\linewidth]{images/comet-workflow-changes.png}
+    \caption{CoMeT Workflow - Proposed Changes}
+    \label{fig:comet-workflow-changes}
+  \end{subfigure}
+  \caption{Existing Workflow and Proposed Changes to CoMeT}
+  \label{fig:twoparts}    
+\end{figure}
+
+Figure \ref{fig:comet-workflow} contains an overview of the basic road-map CoMeT follows, together with the sub-tools it uses, to simulate the thermals, power and performance at every interval \cite{comet_paper_2017}. In this figure we can first see that in step 1 with the help of Sniper the workload or benchmark is simulated by keeping track of the architecture's cache and memory access counts \cite{sniper-tool-paper}. These values are then then passed into step 2, where the energy and latency of the core and the memory is calculated based on McPat \cite{mcpat-tool-paper} and CACTI-3DD \cite{chen_cacti-3dd_2012} in order to calculate the power. \textbf{In figure \ref{fig:comet-workflow}, we can see that CACTI-3DD tool is not present because latency and energy values have been determined prior to the CoMeT runtime and added to the CoMeT configuration.} The latency and energy values required to calculate the power of the chip is then fed on to step 4, together with the floor plan built in step 3, to execute the thermal simulator using HotSpot \cite{hospot-tool-paper}. The temperature of the core and memory is calculated based on the type of configuration used. As explained in the chapter \ref{ch:background} (Figure \ref{fig:comet-config}), if the configuration is 2.5D and 3D-stacked both core and memory temperature will be calculated together as both temperatures affect each other \cite{comet_paper_2017}. Finally, step 5 eventually involves the temperature of the core and memory calculated in the previous step to be fed into the DTM (Dynamic Thermal Management) policy. This allows modifications to the configuration such that temperature can be regulated if needed for the next iteration. 
+
+Understanding the tool in greater detail help to understand the use case of this software tool, we can observe that this tool not only simulates 3D CMPs but also allows further development to manage the thermals of the processors in a dynamic way though DTM policies.
+
+\section{Changes}
+
+\begin{figure}[H]
+    \centering
+    \begin{minipage}[b]{0.45\textwidth}
+        \centering
+        \includegraphics[width=\textwidth]{images/comet-power-model.png}
+        \caption{Original Workflow}
+        \label{fig:comet-power}
+    \end{minipage}
+    \hfill
+    \begin{minipage}[b]{0.45\textwidth}
+        \centering
+        \includegraphics[width=\textwidth]{images/comet-power-model-change.png}
+        \caption{Proposed Changes}
+        \label{fig:comet-power-change}
+    \end{minipage}
+    \caption*{CoMeT Power Model}
+\end{figure}
+
+With the previous analysis, we can proceed to understand what part of CoMeT we will be changing and how these changes will be affected. As explained earlier, the goal of this thesis will be to introduce variable memory access latency and energy during the power simulator in step 2. 
+
+\subsubsection{Power Model} 
+In figure \ref{fig:comet-workflow-changes} these changes are highlighted in blue and the effect of the changes is highlighted in orange. As explained earlier, memory access latency and energy has only been set manually in the CoMeT configuration \cite{wang_cool3d_2025}. These values have been obtained from CACTI  runs made prior to the execution of CoMeT \cite{comet_paper_2017,chen_cacti-3dd_2012}. 
+
+Like the execution of McPat in the existing implementation, proposed changes would also involve the execution of CACTI-3DD \cite{chen_cacti-3dd_2012} during the runtime of CoMeT \cite{comet_repo}. These changes in the power model can be seen between figure \ref{fig:comet-power} and \ref{fig:comet-power-change}. There are two important elements needed to ensure a compatible runtime of CACTI during CoMeT:
+\begin{itemize}
+    \item To enable preference between fixed and variable values we will implement extra flags in the original configuration, allowing CACTI to be turned on and off.
+    \item   A separate CACTI configuration will be needed for the dynamic execution of CACTI. This CACTI configuration will give CACTI the description of the memory that CoMeT is trying to simulate.
+    \begin{itemize}
+        \item Example configuration is given in the appendix \ref{ch:appendix-cacti}
+    \end{itemize}
+\end{itemize}
+
+As noted earlier, this dynamic execution of CACTI will eventually modify the final latency and energy values given to the thermal simulator with the objective to make it more realistic to the original hardware \cite{chen_cacti-3dd_2012}.
+
+\subsection{Requirements}
+\citeauthor{simulation_survey_2019} \cite{simulation_survey_2019} explained that there are 6 different ways to compare between simulators: 
+
+\begin{enumerate}
+    \item \textbf{Accuracy}: How close the value result are related to the real hardware.
+    \item \textbf{Performance}: How fast or slow is the simulator running the target architecture.
+    \item \textbf{Level of details}: Granularity in detail the simulator includes when representing a target architecture.
+    \item \textbf{Easiness of development}: Hows easy it is to develop and extend the simulator.
+    \item \textbf{Flexibility}:  How flexible the simulator is to configure any architecture.
+    \item \textbf{User friendliness}: How easy is it learn and modify the simulator.
+\end{enumerate}
+
+In this thesis, we will be focusing in four out of these six proposed measurement tool: \textbf{Accuracy, level of detail, flexibility and user friendliness}. In the following list we will give the requirements of the implementation where we will also be showing how each measurement is improved for CoMeT based on the aforementioned comparisons.
+
+\begin{enumerate}
+    \item \label{req:R1} Simulation have the option to enable and disable execution of variable latency/energy in a user friendly way. \textbf{(Flexibility / Level of Detail / User friendliness)}
+    \item \label{req:R2} If variable latency/energy mode is enabled, CACTI-3DD is able to run dynamically during the CoMeT simulation without any internal errors. \textbf{(Accuracy/User friendliness)}
+    \item \label{req:R3} Configuration variables that are common between CoMeT and CACTI configuration are modified automatically to be the same during runtime. \textbf{(Accuracy / User friendliness)}
+    \item \label{req:R4} CACTI configuration files could be made or modified based on user's preferences. \textbf{(Flexibility)}
+    \item \label{req:R5} Users can view the results of the CACTI configuration easily. \textbf{(User friendliness)}
+\end{enumerate}
+
+The main objective of this thesis is to focus on accuracy and transform CoMeT simulations to be a tool that is closer to the real hardware runs, especially in terms of memory access latency and energy which are important characteristics for 3D CMPs. We have done this without compromising any of the other attribute and maintain user friendliness. In the following section, the implementation made for this thesis will be explained in more detail by using the proposed changes and requirements we described in this section.
+

@@ -1,0 +1,897 @@
+\begin{appendices}
+
+\begin{comment}
+\begin{listing} [H]
+\begin{minted} {C++}
+
+\end{minted}
+\end{listing}
+\end{comment}
+
+\chapter{List of Code Changes to CoMeT}
+\label{ch:appendix-comet}
+
+In this paper we have changed CoMeT to adapt it with with the dynamic integration of CACTI-3DD. In the following section we consider the details of these modifications.
+
+\section{common/misc/handle\_args.c and handle\_args.h}
+
+Declaration of the \codeinline{void handle_generic_arg(...)} declaration was transitioned from the handle\_args.cc to handle\_args.h so it could be used by \codeinline{common/system/simulator.cc}.
+
+\begin{listing} [H]
+\begin{minted} {C++}
+void handle_generic_arg(const String &str, config::ConfigFile & cfg);
+\end{minted}
+\end{listing}
+
+This function is used to modify the CoMeT configuration file during runtime. We use it to disable CACTI if any error and add CACTI latency and enegry results if successful. 
+
+\section{config/base.cfg}
+
+New section was made in the \textbf{perf\_model/dram} to carry out various cacti operations:
+
+\begin{minted} {ini}
+...
+[perf_model/dram/cacti]
+enable_cacti = true # Enable CACTI cache model, default is true
+#enable_cacti = false # cfg:disable_cacti
+file_name = "cacti-customized" # Default file
+#file_name = "3DDRAM_customized" # cfg:custom_cacti_config
+...
+\end{minted}
+
+\begin{itemize}
+    \item \textbf{perf\_model/dram/cacti/enable\_cacti} is the configuration variable that activates and deactivates CACTI to run dynamically.
+    \begin{itemize}
+        \item Including and excluding the \textbf{disable\_cacti} flag, allows the activation and deactivation of cacti.
+    \end{itemize}
+    \item \textbf{perf\_model/dram/cacti/file\_name} used to provide name of the cacti configuration file that CoMeT will process and run.
+    \begin{itemize}
+        \item \textbf{cacti-customized.cfg} is the default file already made in this thesis which is based on \textbf{gainestown3D.cfg} CoMeT configuration.
+        \item Cacti configuration file is either added in the \textbf{config\_cacti/} directory or in the directory where the benchmark (test) is stored.
+    \end{itemize}
+\end{itemize}
+
+\section{common/system/simulator.cc}
+
+This file shows the main implementation of CACTI. Algorithm starts just before the configuration file is set. We check if the root directory of CoMeT is set, then we proceed to run CACTI using the \codeinline{setCacti(cfg);} function.
+
+
+\begin{minted} {C++}
+
+String Simulator::ROOT_DIR = Simulator::getRootDirectory();
+
+String Simulator::getRootDirectory() {
+   String sim_root = "";
+   const char* env_roots[] = {"SNIPER_ROOT", "GRAPHITE_ROOT"};
+
+   for (unsigned int i = 0; i < 2; ++i)
+   {
+      sim_root = getenv(env_roots[i]);
+      if (sim_root.empty() == false)
+         return String(sim_root);
+   }
+
+   fprintf(stderr, "Root directory not found. Please set SNIPER_ROOT or GRAPHITE_ROOT environment variable.\n");
+   throw std::runtime_error("Root directory not found.");
+}
+
+...
+
+void Simulator::setConfig(config::Config *cfg, Config::SimulationMode mode)
+{
+
+   if(ROOT_DIR.empty()) {
+      fprintf(stderr, "[CACTI] Error: Root directory not found.\n");
+      disableCacti(cfg);
+   } else {
+      printf("[CACTI] Project root directory: %s\n", ROOT_DIR.c_str());
+
+      if(cfg->getBool("perf_model/dram/cacti/enable_cacti") == true) {
+         printf("[CACTI] Executing cacti\n");
+         setCacti(cfg);
+      } else {
+         printf("[CACTI] Cacti is disabled.\n");
+      }
+   }
+
+   m_config_file = cfg;
+   m_mode = mode;
+   
+}
+\end{minted}
+
+
+\noindent During \codeinline{setCacti(cfg);} of the CACTI we carry out a series of calculation:
+\begin{enumerate}
+    \item Firstly check if user defined CACTI configuration file is present.
+    \item  Modify the CACTI file to synchronize the configurations from the CoMeT configuration with the CACTI configurations.
+    \item Run the CACTI software with the final configuration.
+    \item Parse the configuration values given by CACTI into CoMeT.
+    \item Calculate the final latency and Read/Write energy values.
+    \item Add the calculated configuration also into CoMeT.
+\end{enumerate}
+More detail on each of these steps are also given during this thesis in chapter \ref{ch:implementation}.
+
+\begin{minted}{C++}
+void setCacti(config::Config *cfg)
+{
+   String cactiLocation = findCactiFile(cfg);
+   if (!cactiLocation.empty())
+   {
+
+      if(modifyCactiFile(cactiLocation, cfg) == false) {
+         disableCacti(cfg);
+         return;
+      }
+
+      String CACTI_OUT = cfg->getString("general/output_dir") + "/" + cfg->getString("perf_model/dram/cacti/file_name") + ".cfg" + ".out";
+      
+      if(runCacti(cactiLocation, CACTI_OUT) == false) {
+         disableCacti(cfg);
+         return;
+      }
+
+      printf("[CACTI] Generating output configuration file\n");
+      String outputConfigFile = makeConfig(CACTI_OUT, cfg);
+      if (outputConfigFile.empty()) {
+         disableCacti(cfg);
+         return;   
+      }   
+      printf("[CACTI] CACTI config file created\n");  
+
+      addCactiConfig(outputConfigFile, cfg);
+
+      printf("[CACTI] Calculating final latency and read/write energy\n");
+
+      if(calculateFinalValues(cfg) == false) {
+         fprintf(stderr, "[CACTI] Error: Failed to calculate final values\n");
+         disableCacti(cfg);
+         return;
+      }
+      printf("[CACTI] Final values calculated\n");
+
+      printf("[CACTI] CACTI finished successfully\n");
+      
+   }
+   else
+   {
+      fprintf(stderr, "[CACTI] Failed to set Cacti because configuration file could not be found.\n");
+      disableCacti(cfg);
+   }
+}
+\end{minted}
+
+\subsection{Locating chosen CACTI file}
+\begin{minted}{C++}
+String findCactiFile(config::Config *cfg)
+{
+   String outDir = cfg->getString("general/output_dir") + "/" + cfg->getString("perf_model/dram/cacti/file_name") + ".cfg";
+   String configDir = Simulator::ROOT_DIR + "/config_cacti/" + cfg->getString("perf_model/dram/cacti/file_name") + ".cfg";
+
+
+   if (access(outDir.c_str(), F_OK) == 0)
+   {
+      printf("[CACTI] Cacti is running with config file: %s\n", outDir.c_str());
+      return outDir;
+   }
+
+   if (access(configDir.c_str(), F_OK) == 0)
+   {
+      printf("[CACTI] Configuration file found: %s\n", configDir.c_str());
+      return configDir;
+   }
+
+   return "";
+}
+\end{minted}
+
+\subsection{Synchronizing CoMeT values with CACTI}
+
+\begin{itemize}
+    \item \textbf{modifyCactiFile} - Collects the configuration common between CACTI and CoMeT and add it into a map (\textit{newValues}) to keep track. \textbf{addValues(...)} is then called to modify the values in the located configuration file.
+    \item \textbf{addValues(...)} - CACTI configuration file is opened and the values in \textit{newValues} map is used to replace the old values present in the cacti file.
+\end{itemize}
+
+\begin{minted}{C++}
+bool addValues(const std::string& cactiLocation, std::unordered_map<std::string, std::string>& newValues) {
+   std::ifstream input(cactiLocation);
+   if (!input.is_open()) {
+       std::cerr << "[CACTI] Error: Failed to open CACTI file for reading\n";
+       return false;
+   }
+
+   std::ostringstream buffer;
+   std::string line;
+
+   while (std::getline(input, line)) {
+      bool modified = false;
+      if (!line.empty() && line[0] == '-') {
+
+         for(auto& pair : newValues) {
+            std::string key = pair.first;
+            std::string value = pair.second;
+
+            if(line.find(key) != std::string::npos && line.find("NUCA") == std::string::npos) {
+               //printf("[CACTI] Found key: %s\n", key.c_str());
+               std::string newLine = "-" + key + " " + value + "\n";
+               //printf("[CACTI] Replacing line: %s with %s\n", line.c_str(), newLine.c_str());
+               buffer << newLine;
+               newValues.erase(key);
+               modified = true;
+               break;
+            }
+         }
+      }
+      if (!modified) {
+         buffer << line << '\n'; // keep original line if not modified
+      }
+   }
+   input.close();
+
+   if(newValues.size() > 0) {
+      printf("[CACTI] Error: Not all keys were found in the CACTI file\n");
+      return false;
+   }
+
+   std::ofstream output(cactiLocation);
+   if (!output.is_open()) {
+       std::cerr << "[CACTI] Error: Failed to open CACTI file for writing\n";
+       return false;
+   }
+   output << buffer.str();
+   output.close();
+
+   return true;
+}
+\end{minted}
+
+\begin{minted}{C++}
+bool modifyCactiFile(String cactiLocation, config::Config *cfg)
+{
+   printf("[CACTI] Modifying CACTI file: %s\n", cactiLocation.c_str());
+   std::ifstream readFile(cactiLocation.c_str());
+   if (!readFile.is_open()) {
+      fprintf(stderr, "[CACTI] Error: Failed to open CACTI file for reading\n");
+      return false;
+   }
+
+   std::unordered_map<std::string, std::string> newValues;
+   newValues["Core count"] = std::to_string(cfg->getInt("general/total_cores"));
+   if (cfg->getInt("memory/num_banks") % cfg->getInt("memory/banks_in_z") != 0) {
+      fprintf(stderr, "[CACTI] Error: Number of banks is not divisible by number of stacked dies\n");
+      return false;
+   } else {
+      newValues["UCA bank count"] = std::to_string(cfg->getInt("memory/num_banks") / cfg->getInt("memory/banks_in_z"));
+
+      newValues["size (Gb)"] = std::to_string((float)(cfg->getInt("memory/num_banks") * cfg->getInt("memory/bank_size")) / 1024.0f);
+      newValues["block size (bytes)"] = std::to_string(cfg->getInt("perf_model/l3_cache/cache_block_size"));
+
+      newValues["stacked die count"] = std::to_string(cfg->getInt("memory/banks_in_z"));
+
+      if(addValues(cactiLocation.c_str(), newValues) == false) {
+         fprintf(stderr, "[CACTI] Error: Failed to modify CACTI file\n");
+         return false;
+      }
+      return true;
+   }
+}
+\end{minted}
+
+
+\subsection{Run CACTI Dynamically}
+The code to run cacti is \textbf{./cacti -infile \textless configuration file\textgreater}. Function scripts the command using the located cacti configuration.
+
+\begin{minted}{C++}
+bool runCacti(String cactiLocation, String CACTI_OUT) {
+
+   String CACTI_DIR = Simulator::ROOT_DIR + "/cacti/";
+
+   String CMD = "./cacti -infile " + cactiLocation;
+
+   if(cactiLocation + ".out" != CACTI_OUT) {
+      CMD = "cd " + CACTI_DIR + " && " + CMD + " && mv " + cactiLocation + ".out " + CACTI_OUT;
+   } else {
+      CMD = "cd " + CACTI_DIR + " && " + CMD;
+   }
+
+   int ret_code = system(CMD.c_str());
+   if (ret_code != 0) {
+      fprintf(stderr, "[CACTI] Error: Failed to execute command\n");
+      return false;
+   } else {
+      printf("[CACTI] Command executed successfully, output file: %s\n", CACTI_OUT.c_str());
+      return true;
+   }
+
+}
+\end{minted}
+
+\subsection{Parser: Translation of CACTI output into CoMeT}
+
+\begin{minted}{C++}
+String makeConfig(String CACTI_OUT, config::Config *cfg)
+{
+   String outputConfigFile = cfg->getString("general/output_dir") + "/" + "cacti_output.cfg";
+   if (access(CACTI_OUT.c_str(), F_OK) != 0) {
+      fprintf(stderr, "[CACTI] Error: CACTI output file not found\n");
+      return "";
+   }
+   if(access(outputConfigFile.c_str(), F_OK) == 0) {
+      printf("[CACTI] Overwriting existing CACTI config file: %s\n", outputConfigFile.c_str());
+   } else {
+      printf("[CACTI] Creating new CACTI config file: %s\n", outputConfigFile.c_str());
+   }
+
+   std::ofstream outFile(outputConfigFile.c_str());
+   if (!outFile.is_open()) {
+      fprintf(stderr, "[CACTI] Error: Failed to open output file for writing\n");
+      return "";
+   }
+   std::ifstream readFile(CACTI_OUT.c_str());
+   if (!readFile.is_open()) {
+      fprintf(stderr, "[CACTI] Error: Failed to open CACTI output file for reading\n");
+      return "";
+   }
+   String line;
+   std::getline(readFile, line);
+   if(!std::getline(readFile, line)) {
+      fprintf(stderr, "[CACTI] Error: Failed to read CACTI output file\n");
+      return "";
+   }
+
+   std::vector<String> keys;
+
+   char* c_line = new char[line.size() + 1];
+   std::strcpy(c_line, line.c_str());
+
+   char* token = std::strtok(c_line, ",");
+   while (token != NULL) {
+      String key = token;
+      keys.push_back(key);
+      token = std::strtok(NULL, ","); 
+   }
+
+   if (keys.size() >= 36) {
+      fprintf(stderr, "[CACTI] Error: Too many keys in CACTI output file\n");
+      return "";
+   }
+
+   outFile << "[perf_model/dram/cacti]" << std::endl;
+   outFile << "tech_node = " << keys[0] << std::endl;
+   outFile << "capacity = " << keys[1] << std::endl;
+   outFile << "number_of_banks = " << keys[2] << std::endl;
+   outFile << "associativity = " << keys[3] << std::endl;
+
+...
+
+   outFile << "data_width = " << keys[26] << std::endl;
+   outFile << "activation_energy = " << keys[27] << std::endl;
+   outFile << "read_energy = " << keys[28] << std::endl;
+   outFile << "write_energy = " << keys[29] << std::endl;
+   outFile << "precharge_energy = " << keys[30] << std::endl;
+   outFile << "row_cycle_time = " << keys[31] << std::endl;
+   outFile << "TSV_latency = " << keys[32] << std::endl;
+   outFile << "bus_frequency = " << keys[33] << std::endl;
+   readFile.close();
+   outFile.close();
+
+   return outputConfigFile;
+
+
+}
+
+void addCactiConfig(String outputConfigFile, config::Config *cfg){
+
+
+   config::ConfigFile *cfgFile = dynamic_cast<config::ConfigFile *>(cfg);
+
+   if (cfgFile) {
+      String arg = "--config=" + outputConfigFile;
+      handle_generic_arg(arg, *cfgFile);
+   } else {
+      fprintf(stderr, "Failed to cast `Config` to `ConfigFile` in addCactiConfig.\n");
+      disableCacti(cfg);
+   }
+
+   return;
+}
+\end{minted}
+
+
+\subsection{Calculation of Final Latency and Energy Values}
+
+\begin{itemize}
+    \item Final Energy and latency values are calculated just as shown in chapter \ref{ch:implementation}.
+\end{itemize}
+
+\begin{minted}{C++}
+bool calculateFinalValues(config::Config *cfg) {
+
+   int dataWidth = cfg->getInt("perf_model/dram/cacti/data_width");
+   int blockSize = cfg->getInt("perf_model/l3_cache/cache_block_size");
+   if (dataWidth == 0) {
+      fprintf(stderr, "[CACTI] Error: data_width is zero\n");
+      return false;
+   }
+
+   float activationEnergy = cfg->getFloat("perf_model/dram/cacti/activation_energy");
+   float readEnergy = cfg->getFloat("perf_model/dram/cacti/read_energy");
+   float writeEnergy = cfg->getFloat("perf_model/dram/cacti/write_energy");
+   float prechargeEnergy = cfg->getFloat("perf_model/dram/cacti/precharge_energy");
+
+   float rowCycleTime = cfg->getFloat("perf_model/dram/cacti/row_cycle_time");
+   float TSVLatency = cfg->getFloat("perf_model/dram/cacti/TSV_latency");
+   float busFrequency = cfg->getFloat("perf_model/dram/cacti/bus_frequency");
+
+   if (blockSize <= 0 || activationEnergy < 0 || readEnergy < 0 || writeEnergy < 0 || prechargeEnergy < 0 || rowCycleTime < 0 || busFrequency <= 0) {
+      fprintf(stderr, "[CACTI] Error: Invalid configuration values for CACTI calculation\n");
+      return false;
+   }
+
+   float finalEnergyPerRefresh = activationEnergy + prechargeEnergy;
+   int burstCount = ceil((double) blockSize / dataWidth);
+
+   float finalReadEnergy = finalEnergyPerRefresh +  (burstCount * readEnergy);
+   float finalWriteEnergy = finalEnergyPerRefresh +  (burstCount * writeEnergy);
+
+   float transferLatency = TSVLatency + (burstCount * (1000.0 / busFrequency));
+
+   if (transferLatency < 0) {
+      fprintf(stderr, "[CACTI] Error: Transfer latency is negative\n");
+      return false;
+   }
+
+   float finalLatency = rowCycleTime + transferLatency;
+
+   cfg->set("perf_model/dram/cacti/final_read_energy", finalReadEnergy);
+   cfg->set("perf_model/dram/cacti/final_write_energy", finalWriteEnergy);
+   cfg->set("perf_model/dram/cacti/final_latency", finalLatency);
+   cfg->set("perf_model/dram/cacti/final_energy_per_refresh", finalEnergyPerRefresh);
+   cfg->set("perf_model/dram/cacti/burst_count", (SInt64)burstCount);
+
+   return true;
+}
+\end{minted}
+
+\subsection{Deactivating CACTI}
+
+\begin{itemize}
+    \item Special function is implemented just if the CACTI implementation fails at any point. This changes the configuration flag, in \textbf{base.cfg}, of CACTI to be disabled: \textbf{--perf\_model/dram/cacti/ enable\_cacti=false}.
+\end{itemize}
+
+\begin{minted}{C++}
+#include "handle_args.h"
+#include <vector>
+
+...
+
+void disableCacti(config::Config *cfg) {
+
+   printf("[CACTI] Disabling CACTI\n");
+
+   config::ConfigFile *cfgFile = dynamic_cast<config::ConfigFile *>(cfg);
+
+   String cmd = "--perf_model/dram/cacti/enable_cacti=false";
+
+   if (cfgFile) {
+      handle_generic_arg(cmd, *cfgFile);
+   } else {
+      fprintf(stderr, "Failed to cast `Config` to `ConfigFile` in addCactiConfig.\n");
+   }
+
+   return;
+
+}
+\end{minted}
+
+\section{Transition to Variable Latency}
+
+In this section we provide the conditional statements that allow the variable resultant latency and energy to be used instead of the fixed values, the following subsection contain the changes.
+
+\subsection{common/performance\_model/dram\_perf\_model\_constant.cc (Latency)}
+
+Same conditional statement is applied to other models:
+\begin{itemize}
+    \item common/performance\_model/dram\_perf\_model\_constant.cc
+    \item common/performance\_model/dram\_perf\_model\_normal.cc
+    \item common/performance\_model/dram\_perf\_model\_readwrite.cc
+\end{itemize}
+
+\begin{minted}{C++}
+   if(Sim()->getCfg()->getBool("perf_model/dram/cacti/enable_cacti"))  {
+      m_dram_access_cost = SubsecondTime::FS() * static_cast<uint64_t>(TimeConverter<float>::NStoFS (Sim()->getCfg()->getFloat("perf_model/dram/cacti/final_latency")));
+   }
+   else {
+      m_dram_access_cost = SubsecondTime::FS() * static_cast<uint64_t>(TimeConverter<float>::NStoFS (Sim()->getCfg()->getFloat("perf_model/dram/latency")));
+   }
+\end{minted}
+
+\subsection{scripts/memTherm\_core.py (Energy)}
+
+\begin{minted}{python}
+if(sim.config.get_bool('perf_model/dram/cacti/enable_cacti')):
+  energy_per_read_access = float(sim.config.get('perf_model/dram/cacti/final_read_energy'))
+  energy_per_write_access = float(sim.config.get('perf_model/dram/cacti/final_write_energy'))
+  energy_per_refresh_access = float(sim.config.get('perf_model/dram/cacti/final_energy_per_refresh'))
+
+logic_core_power = float(sim.config.get('memory/logic_core_power'))
+\end{minted}
+
+\chapter{CACTI-3DD Related Modification}
+\label{ch:appendix-cacti}
+
+CACTI-3DD repository has been uploaded into the root directory of the CoMeT repository. In this chapter we will consider the changes to CACTI and configuration files that have been done.
+
+Main code is based on the following repository: \url{https://github.com/HewlettPackard/cacti.git}
+
+\section{CoMeT/cacti/parameter.cc}
+
+There was a bug on the TSV length values which was giving out stack overflows due to insanely large values. This was because the TSV length values in the cacti parameters was being initialized inside of conditional statement. The following line was moved out:
+
+\begin{minted}{C++}
+tsv_length *= g_ip->num_die_3d; // Line 847
+\end{minted}
+
+Reference to this issues is in: \url{https://github.com/HewlettPackard/cacti/issues/2}
+
+\section{CoMeT/cacti/io.cc}
+
+The output of the CACTI's output file was modified to make sure values relevant to the final latency and energy calculation is also outputted. This was used to simplifying parsing process during the dynamic execution of cacti. Extra values are mentioned in the following listing:
+
+\begin{minted}{C++}
+      file << "Data Width (bytes), ";
+      file << "Activation Energy (nJ), ";
+      file << "Read energy (nJ), ";
+      file << "Write energy (nJ), ";
+      file << "Precharge energy (nJ), ";
+      file << "Row Cycle time (ns), ";
+      file << "Transfer Latency (ns), ";
+      file << "Bus Frequency (MHz), ";
+
+...
+
+    file << g_ip->mem_data_width / 8 << ", ";
+    file << fin_res.data_array2->activate_energy * 1e9 << ", " ;
+    file << fin_res.data_array2->read_energy * 1e9 << ", " ;
+    file << fin_res.data_array2->write_energy * 1e9 << ", " ;
+    file << fin_res.data_array2->precharge_energy * 1e9 << ", ";
+    file << fin_res.data_array2->t_RC * 1e9 << ", ";
+    file << fin_res.data_array2->delay_TSV_tot * 1e9 << ", ";
+    file << g_ip->bus_freq << ", ";
+\end{minted}
+
+\section{Default CACTI configuration file: \\config\_cacti/cacti-customized.cfg}
+
+Default CACTI configuration file based on the configuration file of the original authors of CoMeT: \citeauthor{comet_paper_2017}. This default configuration is made for \textbf{gainestown3D.cfg}. Modifying values such as the number of memory dies would not have any effect because CoMeT configuration already does so in the synchronization.
+
+\begin{minted}{text}
+# Configuration file has been added from from the Cool3D toolkit 
+
+#############################################################
+## Modified from the 3DDRAM example in CACTI official repo ##
+#############################################################
+# For 3D DRAM memory please use Gb as units
+-size (Gb) 8.000000
+
+# Line size
+//-block size (bytes) 8
+-block size (bytes) 64
+
+# To model Fully Associative cache, set associativity to zero
+//-associativity 0
+//-associativity 2
+//-associativity 4
+-associativity 1
+//-associativity 16
+
+-read-write port 1
+-exclusive read port 0
+-exclusive write port 0
+-single ended read ports 0
+
+# Multiple banks connected using a bus
+-UCA bank count 16
+//-technology (u) 0.032
+//-technology (u) 0.040
+//-technology (u) 0.065
+//-technology (u) 0.078
+//-technology (u) 0.080
+//-technology (u) 0.090
+-technology (u) 0.050
+//-technology (u) 0.045
+
+# following three parameters are meaningful only for main memories
+
+//-page size (bits) 8192 
+-burst length 8
+-internal prefetch width 8
+
+# following parameter can have one of five values -- (itrs-hp, itrs-lstp, itrs-lop, lp-dram, comm-dram)
+//-Data array cell type - "itrs-hp"
+//-Data array cell type - "itrs-lstp"
+//-Data array cell type - "itrs-lop"
+-Data array cell type - "comm-dram"
+
+# following parameter can have one of three values -- (itrs-hp, itrs-lstp, itrs-lop)
+-Data array peripheral type - "itrs-hp"
+//-Data array peripheral type - "itrs-lstp"
+//-Data array peripheral type - "itrs-lop"
+
+# following parameter can have one of five values -- (itrs-hp, itrs-lstp, itrs-lop, lp-dram, comm-dram)
+-Tag array cell type - "itrs-hp"
+//-Tag array cell type - "itrs-lstp"
+
+# following parameter can have one of three values -- (itrs-hp, itrs-lstp, itrs-lop)
+-Tag array peripheral type - "itrs-hp"
+//-Tag array peripheral type - "itrs-lstp"
+
+# Bus width include data bits and address bits required by the decoder
+//-output/input bus width 16
+//-output/input bus width 64
+-output/input bus width 16
+
+// 300-400 in steps of 10
+-operating temperature (K) 300
+
+# Type of memory - cache (with a tag array) or ram (scratch ram similar to a register file) 
+# or main memory (no tag array and every access will happen at a page granularity Ref: CACTI 5.3 report)
+//-cache type "cache"
+//-cache type "ram"
+//-cache type "main memory" # old main memory model, in fact, it is eDRAM model. 
+-cache type "3D memory or 2D main memory" # once this parameter is used, the new parameter section below of <Parameters for 3D DRAM and 2D main memory> will override the same parameter above
+
+# <Parameters for 3D DRAM and 2D main memory>
+//-page size (bits) 16384 
+//-page size (bits) 8192
+-page size (bits) 2048
+-burst depth 8 // for 3D DRAM, IO per bank equals the product of burst depth and IO width
+-IO width 32
+-system frequency (MHz) 533
+
+-stacked die count 8
+-partitioning granularity 1 // 0: coarse-grained rank-level; 1: fine-grained rank-level
+-TSV projection 1 // 0: ITRS aggressive; 1: industrial conservative
+
+## End of parameters for 3D DRAM
+
+# to model special structure like branch target buffers, directory, etc. 
+# change the tag size parameter
+# if you want cacti to calculate the tagbits, set the tag size to "default"
+-tag size (b) "default"
+//-tag size (b) 45
+
+# fast - data and tag access happen in parallel
+# sequential - data array is accessed after accessing the tag array
+# normal - data array lookup and tag access happen in parallel
+#          final data block is broadcasted in data array h-tree 
+#          after getting the signal from the tag array
+//-access mode (normal, sequential, fast) - "fast"
+-access mode (normal, sequential, fast) - "normal"
+//-access mode (normal, sequential, fast) - "sequential"
+
+
+# DESIGN OBJECTIVE for UCA (or banks in NUCA)
+//-design objective (weight delay, dynamic power, leakage power, cycle time, area) 100:0:100:100:0
+-design objective (weight delay, dynamic power, leakage power, cycle time, area) 0:0:50:100:0
+
+
+# Percentage deviation from the minimum value 
+# Ex: A deviation value of 10:1000:1000:1000:1000 will try to find an organization
+# that compromises at most 10% delay. 
+# NOTE: Try reasonable values for % deviation. Inconsistent deviation
+# percentage values will not produce any valid organizations. For example,
+# 0:0:100:100:100 will try to identify an organization that has both
+# least delay and dynamic power. Since such an organization is not possible, CACTI will
+# throw an error. Refer CACTI-6 Technical report for more details
+//-deviate (delay, dynamic power, leakage power, cycle time, area) 50:50:100:20:100
+-deviate (delay, dynamic power, leakage power, cycle time, area) 100000:100000:100000:100000:100000
+
+# Objective for NUCA
+//-NUCAdesign objective (weight delay, dynamic power, leakage power, cycle time, area) 0:0:0:0:100
+-NUCAdesign objective (weight delay, dynamic power, leakage power, cycle time, area) 100:100:0:0:100
+-NUCAdeviate (delay, dynamic power, leakage power, cycle time, area) 10:10000:10000:10000:10000
+
+# Set optimize tag to ED or ED^2 to obtain a cache configuration optimized for
+# energy-delay or energy-delay sq. product
+# Note: Optimize tag will disable weight or deviate values mentioned above
+# Set it to NONE to let weight and deviate values determine the 
+# appropriate cache configuration
+//-Optimize ED or ED^2 (ED, ED^2, NONE): "ED"
+//-Optimize ED or ED^2 (ED, ED^2, NONE): "ED^2"
+-Optimize ED or ED^2 (ED, ED^2, NONE): "NONE"
+
+-Cache model (NUCA, UCA)  - "UCA"
+//-Cache model (NUCA, UCA)  - "NUCA"
+
+# In order for CACTI to find the optimal NUCA bank value the following
+# variable should be assigned 0.
+-NUCA bank count 0
+
+# NOTE: for nuca network frequency is set to a default value of 
+# 5GHz in time.c. CACTI automatically
+# calculates the maximum possible frequency and downgrades this value if necessary
+
+# By default CACTI considers both full-swing and low-swing 
+# wires to find an optimal configuration. However, it is possible to 
+# restrict the search space by changing the signaling from "default" to 
+# "fullswing" or "lowswing" type.
+-Wire signaling (fullswing, lowswing, default) - "Global_30"
+//-Wire signaling (fullswing, lowswing, default) - "default"
+//-Wire signaling (fullswing, lowswing, default) - "lowswing"
+
+//-Wire inside mat - "global"
+-Wire inside mat - "semi-global"
+//-Wire outside mat - "global"
+-Wire outside mat - "semi-global"
+
+-Interconnect projection - "conservative"
+//-Interconnect projection - "aggressive"
+
+# Contention in network (which is a function of core count and cache level) is one of
+# the critical factor used for deciding the optimal bank count value
+# core count can be 4, 8, or 16
+//-Core count 4
+-Core count 4
+//-Core count 4
+-Cache level (L2/L3) - "L3"
+
+-Add ECC - "true"
+
+//-Print level (DETAILED, CONCISE) - "CONCISE"
+-Print level (DETAILED, CONCISE) - "DETAILED"
+
+
+# for debugging
+//-Print input parameters - "true"
+-Print input parameters - "false"
+
+//-print option "debug detail"
+
+# force CACTI to model the cache with the 
+# following Ndbl, Ndwl, Nspd, Ndsam,
+# and Ndcm values
+//-Force cache config - "true"
+-Force cache config - "false"
+//-Ndwl 16
+//-Ndbl 32
+//-Nspd 1
+//-Ndcm 1
+//-Ndsam1 1
+//-Ndsam2 1
+
+-Ndwl 1
+-Ndbl 1
+-Nspd 0
+-Ndcm 1
+-Ndsam1 0
+-Ndsam2 0
+
+#### Default CONFIGURATION values for baseline external IO parameters to DRAM. More details can be found in the CACTI-IO technical report (), especially Chapters 2 and 3.
+
+# Memory Type (D3=DDR3, D4=DDR4, L=LPDDR2, W=WideIO, S=Serial). Additional memory types can be defined by the user in extio_technology.cc, along with their technology and configuration parameters.
+
+-dram type "DDR3"
+//-dram type "DDR4"
+//-dram type "LPDDR2"
+//-dram type "WideIO"
+//-dram type "Serial"
+
+# Memory State (R=Read, W=Write, I=Idle  or S=Sleep) 
+
+//-io state  "READ"
+-io state "WRITE"
+//-io state "IDLE"
+//-io state "SLEEP"
+
+#Address bus timing. To alleviate the timing on the command and address bus due to high loading (shared across all memories on the channel), the interface allows for multi-cycle timing options. 
+
+//-addr_timing 0.5 //DDR
+-addr_timing 1.0 //SDR (half of DQ rate)
+//-addr_timing 2.0 //2T timing (One fourth of DQ rate)
+//-addr_timing 3.0 // 3T timing (One sixth of DQ rate)
+
+# Memory Density (Gbit per memory/DRAM die)
+
+-mem_density 4 Gb //Valid values 2^n Gb
+
+# IO frequency (MHz) (frequency of the external memory interface).
+
+//-bus_freq 800 MHz //As of current memory standards (2013), valid range 0 to 1.5 GHz for DDR3, 0 to 533 MHz for LPDDR2, 0 - 800 MHz for WideIO and 0 - 3 GHz for Low-swing differential. However this can change, and the user is free to define valid ranges based on new memory types or extending beyond existing standards for existing dram types.
+-bus_freq 400 MHz
+
+# Duty Cycle (fraction of time in the Memory State defined above)
+
+-duty_cycle 1.0 //Valid range 0 to 1.0
+
+# Activity factor for Data (0->1 transitions) per cycle (for DDR, need to account for the higher activity in this parameter. E.g. max. activity factor for DDR is 1.0, for SDR is 0.5)
+ 
+-activity_dq 1.0 //Valid range 0 to 1.0 for DDR, 0 to 0.5 for SDR
+
+# Activity factor for Control/Address (0->1 transitions) per cycle (for DDR, need to account for the higher activity in this parameter. E.g. max. activity factor for DDR is 1.0, for SDR is 0.5)
+
+-activity_ca 0.5 //Valid range 0 to 1.0 for DDR, 0 to 0.5 for SDR, 0 to 0.25 for 2T, and 0 to 0.17 for 3T
+
+# Number of DQ pins 
+
+//-num_dq 72 //Number of DQ pins. Includes ECC pins.
+-num_dq 128
+
+# Number of DQS pins. DQS is a data strobe that is sent along with a small number of data-lanes so the source synchronous timing is local to these DQ bits. Typically, 1 DQS per byte (8 DQ bits) is used. The DQS is also typucally differential, just like the CLK pin. 
+//num_dqs 18 //2 x differential pairs. Include ECC pins as well. Valid range 0 to 18. For x4 memories, could have 36 DQS pins.
+
+-num_dqs 16
+
+# Number of CA pins 
+//-num_ca 25 //Valid range 0 to 35 pins.
+-num_ca 30
+
+# Number of CLK pins. CLK is typically a differential pair. In some cases additional CLK pairs may be used to limit the loading on the CLK pin. 
+
+-num_clk  2 //2 x differential pair. Valid values: 0/2/4.
+
+# Number of Physical Ranks
+
+-num_mem_dq 2 //Number of ranks (loads on DQ and DQS) per buffer/register. If multiple LRDIMMs or buffer chips exist, the analysis for capacity and power is reported per buffer/register. 
+
+# Width of the Memory Data Bus
+
+-mem_data_width 128 //x4 or x8 or x16 or x32 memories. For WideIO upto x128.
+
+# RTT Termination Resistance
+
+//-rtt_value 10000
+
+# RON Termination Resistance
+
+//-ron_value 34
+
+# Time of flight for DQ
+
+//-tflight_value
+
+# Parameter related to MemCAD
+
+# Number of BoBs: 1,2,3,4,5,6,
+-num_bobs 1
+	
+# Memory System Capacity in GB
+-capacity 80	
+	
+# Number of Channel per BoB: 1,2. 
+-num_channels_per_bob 1	
+
+# First Metric for ordering different design points	
+//-first metric "Cost"
+#-first metric "Bandwidth"
+#-first metric "Energy"
+	
+# Second Metric for ordering different design points	
+#-second metric "Cost"
+//-second metric "Bandwidth"
+#-second metric "Energy"
+
+# Third Metric for ordering different design points	
+#-third metric "Cost"
+#-third metric "Bandwidth"
+//-third metric "Energy"	
+	
+	
+# Possible DIMM option to consider
+#-DIMM model "JUST_UDIMM"
+#-DIMM model "JUST_RDIMM"
+#-DIMM model "JUST_LRDIMM"
+//-DIMM model "ALL"
+
+#if channels of each bob have the same configurations
+#-mirror_in_bob "T"
+//-mirror_in_bob "F"
+
+#if we want to see all channels/bobs/memory configurations explored	
+#-verbose "T"
+#-verbose "F"
+
+
+\end{minted}
+
+	
+\end{appendices}

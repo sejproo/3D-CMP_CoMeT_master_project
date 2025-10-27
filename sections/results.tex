@@ -1,0 +1,379 @@
+\chapter{Results}
+
+\label{ch:results}
+In this chapter, we present the results of both experiment we mentioned in the previous sections. This includes the design space exploration and the benchmarking.
+
+\section{Design Space Exploration}
+
+In order to view the effects on latency and energy, we first assessed the variables mentioned in section \ref{sec:design-space} in an individual level. In table \ref{tab:config-trends} bellow, we can see how latency and energy reacts for every variable. The $\uparrow$, $\downarrow$ and $=$ sign means that the result increases, decreases and stays the same respectively.
+
+
+\begin{table}[H]
+    \centering
+    \rowcolors{2}{white}{gray!20}
+    \begin{tabular}{|c|c|c|}
+        \hline
+        \textbf{Configuration} & \textbf{Final Latency} & \textbf{Final R/W Energy} \\
+        \hline
+        Increasing Number of Cores & $=$ & $=$ \\
+        Increasing Number of Banks & $\uparrow$ & $\uparrow$ \\
+        Increasing Bank Size & $\uparrow$ & $\uparrow$ \\
+        Increasing Cache Block Size & $\uparrow$ & $\uparrow$ \\
+        Increasing Bank Stacks & $\uparrow$ & $\uparrow$ \\
+        Increasing Memory Data Width & $\downarrow$ & $\downarrow$ \\
+        Increasing Bus Frequency & $\downarrow$ & $=$ \\
+        \hline
+    \end{tabular}
+    \caption{Trends in Latency and Energy with Configuration Changes}
+    \label{tab:config-trends}
+\end{table}
+
+\subsection{Number of Banks and Bank Size}
+
+Firstly, we have alternated the number of banks and bank size and kept the size of the memory to 16Gb. As it could be noticed from gainestown3D's configuration in table \ref{tab:gainestown3d}, the configuration has a total 8Gb memory. We have chosen to expand the total memory to 16Gb so we could measure a broader set of configuration values by varying the number of banks and bank size even more. The rest of the configuration stay the same as gainestown3D. In figure \ref{fig:energy-bank}, figure \ref{fig:latency-bank} and figure \ref{fig:energy-components-banks} we can see the results.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=1\linewidth]{images/energy_banks.png}
+    \caption{Final Energy trend with variable bank configuration}
+    \label{fig:energy-bank}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=1\linewidth]{images/energy_components_banks.png}
+    \caption{Energy component trend with variable bank configuration}
+    \label{fig:energy-components-banks}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=1\linewidth]{images/latency_banks_new.png}
+    \caption{Final Latency trend with variable bank configuration}
+    \label{fig:latency-bank}
+\end{figure}
+
+
+Graph \ref{fig:energy-bank} shows us the total read write energy in nJ (nanojoules) of a 3D memory configuration across different bank sizes and number of banks. It varies from a high bank size and low number of banks to low bank size and high number of banks keeping each set 16Gb. A clear decreasing trend is observed as the bank size decreases and the number of banks increases. With the trend line we can see that this is exponentially decreasing. Both extremes of the graphs we can see that the percentage difference between the highest latency and the lowest energy (read) being 34.72 nJ and 11.05 nJ we can calculate that the percentage difference is approximately 103\%: 
+
+\[
+\text{Percentage Difference} = \left( \frac{\text{Highest Value} - \text{Lowest Value}}{\left( \frac{\text{Highest Value} + \text{Lowest Value}}{2} \right)} \right) \times 100
+\]
+
+\[
+\text{Percentage Difference}_{\text{Energy}} = \left( \frac{34.72 - 11.05}{\frac{34.72 + 11.05}{2}} \right) \times 100
+= \left( \frac{23.67}{22.885} \right) \times 100 \approx 103.43\%
+\]
+
+Throughout the results we have observed that the read and write energy have negligible difference where final write energy is less than 0.0001nJ higher than final read energy. Therefore, for simplicity, the remainder of the thesis will use read energy for calculations when referring to energy during comparisons. In graph \ref{fig:energy-components-banks} we can see that all components have this exponential decrease however the read(and write) energy has the biggest impact over the final resultant energy even without the multiplication of the burst count.
+
+In figure \ref{fig:latency-bank} we can see that the resultant latency is shown with the same exponential decrease trend as the resultant energy with decreasing bank size and increasing number of banks. Through out the experiment we also analyzed the resultant latency's components: the main root of the change was t\_RC latency because TSV latency and transfer latency were constant, 0.707751 ns and 10.707751 ns respectively.
+
+\subsection{Number of Memory Dies}
+
+For the second design space experiment we will analyze a trend with variable number of memory dies. As explained earlier we have used gainestown3D configuration with increasing number of memory dies in the $n^2$ form ranging from 1 to 128 stacks. The results are shown in figure \ref{fig:latency-num-dies}, figure \ref{fig:tsv-num-dies} and figure \ref{fig:energy-num-dies}.
+
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=1\linewidth]{images/latency_num_dies_new.png}
+    \caption{Latency with variable number of memory dies}
+    \label{fig:latency-num-dies}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.8\linewidth]{images/tsv_num_dies.png}
+    \caption{TSV latency with variable number of memory dies}
+    \label{fig:tsv-num-dies}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=1\linewidth]{images/energy_num_dies.png}
+    \caption{Energy with variable number of memory dies}
+    \label{fig:energy-num-dies}
+\end{figure}
+
+In figure \ref{fig:latency-num-dies} we can see that total latency and t\_RC latency is shown in separate bar but seem to have similar trends. We can observe that in the beginning both latencies were decreasing. Then, t\_RC started increasing from 16 memory dies and resultant latency started increasing from 8 memory dies. Until 8 number of memory dies both the resultant latency and t\_RC have a small difference but with higher memory dies the difference starts to be noticeable. Both latencies have a rapid increase but resultant latency have a higher rate of increase compared to t\_RC, thus explaining the increasing difference. 
+
+In figure \ref{fig:tsv-num-dies} we can see that TSV latency have extremely increased as the number of memory dies increased. It increased so much that the scale of the figure needed to be logarithmic. There is a large difference between the fastest and the slowest TSV values because with 1 memory die it started with 0.033 ns and ended with 103.04 ns when there were 128 number of memory dies. This eventually gives a percentage difference of $\approx 200\%$
+
+Figure \ref{fig:energy-num-dies} shows us the trend in the energy values, we can see a trend similar to the resultant latency, the energy decreases up to a point and then has an extreme increase. This time the point was when number of dies were 4 as the energy hit 15.12 nJ. After this point we can see, just like the resultant latency, the energy started to increase with a higher rate in every memory die interval. The energy trend change gave a higher impact because as we can see in figure \ref{fig:energy-num-dies}, unlike the resultant latency (figure \ref{fig:latency-num-dies}), the scale of energy in nJ is logarithmic. We can also see this because the percentage difference in resultant latency is lower compared to the percentage difference between resultant energy.
+
+\[
+\text{Percentage Difference}_{\text{Latency}} = \left( \frac{222.778 - 37.45797}{\frac{222.778 + 37.45797}{2}} \right) \times 100
+= \left( \frac{185.32003}{130.117985} \right) \times 100 \approx 142.42\%
+\]
+
+\[
+\text{Percentage Difference}_{\text{Energy}} = \left( \frac{1398.671997 - 25.061129}{\frac{1398.671997 + 25.061129}{2}} \right) \times 100
+= \left( \frac{1373.610868}{711.866563} \right) \times 100 \approx 192.96\%
+\]
+
+
+\subsection{Memory Data Width and Cache Block Size}
+
+Memory data width and cache block size only have mathematical effect in the calculation of the burst count towards the final latency and energy. We have deduced this because burst count is calculated by $\dfrac{\text{cache block size}}{\text{memory data width}}$  and when we increase one variable and decrease the other variable by the same scale, we have a the same burst count resulting in the same final latency (transfer latency) and energy values.  We have therefore chosen to only test memory data width, because with the previous justification it can be already deduced that the opposite effect will happen with cache block size.
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=1\linewidth]{images/lat_mem_data_width.png}
+    \caption{Final latency with variable number of memory data width}
+    \label{fig:latency-memory-data-width}
+\end{figure}
+
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=1\linewidth]{images/trans_lat_mem_data_width.png}
+    \caption{Transfer latency with variable number of memory data width}
+    \label{fig:transfer-latency-memory-data-width}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=1\linewidth]{images/energy_mem_data_width.png}
+    \caption{Final energy with variable number of memory data width}
+    \label{fig:energy-mem-data-width}
+\end{figure}
+
+
+With figure \ref{fig:latency-memory-data-width} and the previous explanation we can see that the resultant latency eventually increases  when the memory data width decreases. This increase is significant because we can see that the difference in latency between the highest and the lowest is 17.61 ns and 175.11 ns. Moreover, in figure \ref{fig:transfer-latency-memory-data-width} we can see that there is a logarithmic increase in transfer latency.
+
+We can see that a similar upward trend is also happening for the results in the final energy in figure \ref{fig:energy-mem-data-width}, where the energy is increasing and the rate of increase is logarithmic because the memory data width is being doubled in every interval. In this figure the rate of increase was also very high so we changed the scale to be logarithmic. 
+
+\subsection{Bus Frequency}
+
+With table \ref{tab:config-trends}  we can see that bus frequency does not affect the final energy in anyway. This is because the bus frequency is only involved mathematically in the calculation of the resultant latency and transfer latency just like memory data bus and cache block size in the previous subsection. We can also draw this conclusion because the TSV latency and the t\_RC are, once again, constant when bus frequency changes (0.707751 ns and 14.401 ns respectively). 
+
+\begin{figure}[H]
+    \centering
+    \begin{subfigure}[b]{0.45\textwidth}
+        \includegraphics[width=\textwidth]{images/transfer_lat_bus_freq_new.png}
+        \caption{Transfer Latency}
+        \label{fig:trans-bus-freq}
+    \end{subfigure}
+    \hfill
+    \begin{subfigure}[b]{0.45\textwidth}
+        \includegraphics[width=\textwidth]{images/lat_bus_freq_new.png}
+        \caption{Resultant Latency}
+        \label{fig:lat-bus-freq}
+    \end{subfigure}
+    \caption{Variable bus frequency trends}
+    \label{fig:bus-freq}
+\end{figure}
+
+
+In figure \ref{fig:bus-freq} can see that the the latency trend for the bus frequency from 100 Hz to 1000Hz (in intervals of 100Hz) is similar to the memory data width because as the memory bus frequency increases the transfer latency decreases in a hyperbolic way. This is because the bus frequency is in an inverse relationship with the transfer latency. We can see that, compared to memory data width, the difference between the highest and the smallest resultant latency in bus frequency variation is 36 ns which is not that significant.
+
+\section{Benchmarks: Performance and Thermal Results}
+
+In this section we will be giving the results to the performance benchmarks we have carried out using CoMeT. As explained in the previous section, we have to choose two configuration that would have a comparable difference in latency and energy and would not affect the CoMeT configuration. This means changing configurations that are only present in CACTI and not in CoMeT. Based on the configurations we talked about during the experiment 1 the only two configurations that only involve cacti and not CoMeT is \textbf{memory data width} and \textbf{bus frequency}. As explained earlier, we can see that if bus frequency and memory data width is higher, the resultant latency and energy is lower. This is mainly because the bus frequency affects the bus latency, while the memory data width influences the burst length, both of which impact the calculation of latency and energy values. Hence, we have tried to modify the gainestown3D configuration (shown previously in table \ref{tab:gainestown3d}) to make a sure that the difference is considerable and keeping the configuration within realistic extremes. Table \ref{tab:experiment-configuration} shows the configuration we have proposed.
+
+\begin{table}[H]
+\centering
+\renewcommand{\arraystretch}{1.2}
+\rowcolors{2}{white}{gray!10}
+\begin{tabular}{|l|c|c|c|}
+\hline
+\textbf{Configuration} & \textbf{gainestown 3D} & \textbf{1} & \textbf{2} \\
+\hline
+Number of Cores & 4 & 4 & 4 \\
+Number of Banks & 128 & 128 & 128 \\
+Bank Size (Mb) & 64 & 64 & 64 \\
+Cache Block Size (Mb) & 64 & 64 & 64 \\
+Bank stacks (z-dimension) & 8 & 8 & 8 \\
+Memory Data Width (bits) & 128 & \textbf{256} & \textbf{16} \\
+Bus Frequency (MHz) & 400 & \textbf{1000} & \textbf{100} \\
+Burst Count & 4 & 2 & 32 \\
+Bus Latency & 2.5 & 1 & 10 \\
+Burst Count * Bus Latency & 10 & 2 & 320 \\
+TSV Latency (ns) & 0.707751 & 0.707751 & 0.707751 \\
+Transfer Latency (ns) & 10.707751 & 2.707751 & 320.707764 \\
+$t_{RC}$ (ns) & 14.401 & 14.401 & 14.401 \\
+\textbf{Resultant Latency} (ns) & 25.108751 & 17.108751 & 335.108765 \\
+\textbf{Read Energy} & 15.33715 & 8.73329 & 107.791191 \\
+\textbf{Write Energy} & 15.33727 & 8.73335 & 107.792152 \\
+\hline
+\end{tabular}
+\caption{Memory configuration and timing parameters across three experimental setups.}
+\label{tab:experiment-configuration}
+\end{table}
+
+Table \ref{tab:experiment-configuration} we can analyze that configuration 1 has a lower latency and energy value (approximately 17.1 ns and 8.7 nJ respectively) because the high bus frequency and bus data width result in lower burst count and bus latency (2 and 1 ns respectively). On the other hand, the contrary effect is happening in configuration 2 due to low memory data width values and bus frequency values leading to high latency and energy for memory access (approximately 335.1 ns and 107.8 nJ respectively). In the table we can also view that configuration especially the ones involving the physical dimensions of the 3D-CMP have been left untouched due to their thermal and performance influence in Hotspot \cite{hospot-tool-paper} and Sniper \cite{sniper-tool-paper}. 
+
+In the following subsections we will give the results to the workloads we chosen in the previous chapter shown in table \ref{tab:workloads}. We will also explain how we have processed the result output into reasonable results.
+
+\subsection{Performance}
+
+The most important characteristic for performance is execution time, as explained in the previous chapter. In figure \ref{fig:execution-time} we have recorded the comparison in a normalized way where configuration 1 is a scale of 1 compared to configuration 2. This is done by dividing configuration 2 by configuration 1.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=1\linewidth]{images/execution_time.png}
+    \caption{Execution Time Comparison in Normalized Form}
+    \label{fig:execution-time}
+\end{figure}
+
+Next, we have also taken note of the number of instructions per cycle (IPC) in figure \ref{fig:IPC}. This is calculated by $\dfrac{\text{Total Number of Instructions}}{\text{Total Number of Cycles}}$.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=1\linewidth]{images/IPC.png}
+    \caption{Instructions per Cycle (IPC) Comparison}
+    \label{fig:IPC}
+\end{figure}
+
+Moving on, we took note of the memory access count for both configurations. CoMeT gives us the average memory access latency taken throughout the benchmark. Figure \ref{fig:latency-ex1} shows the average access latency taken for configuration 1 and figure \ref{fig:latency-ex2} for configuration 2. \textbf{The average latency across all the benchmarks for configuration 1 and configuration 2 is 60.1 ns and 371.3 ns respectively.}
+
+\begin{figure}[H]
+    \centering
+    \begin{subfigure}[b]{0.45\textwidth}
+        \includegraphics[width=\textwidth]{images/access_latency_ex1.png}
+        \caption{Experiment 1}
+        \label{fig:latency-ex1}
+    \end{subfigure}
+    \hfill
+    \begin{subfigure}[b]{0.45\textwidth}
+        \includegraphics[width=\textwidth]{images/access_latency_ex2.png}
+        \caption{Experiment 2}
+        \label{fig:latency-ex2}
+    \end{subfigure}
+    \caption{Experiment 2}
+    \label{fig:access-latency-benchmark}
+\end{figure}
+
+Finally, we have also measured how the speed of DRAM access, this is done by calculating the average DRAM access per cycle:
+
+$\text{Average DRAM access per Cycle} = \dfrac{\text{Average DRAM access}}{\text{Total Number of Cycles}}$
+
+Because the speed of DRAM access is very low compared to the number of cycles giving us very low values, we have decided to normalize the results with respect to configuration 2 because it gave lower access per cycle than configuration 1.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=1\linewidth]{images/DRAM_access_cycle.png}
+    \caption{Normalized Average DRAM Access per Cycle}
+    \label{fig:DRAM-access-cycle}
+\end{figure}
+
+\subsection{Thermal Temperature}
+
+Next we will consider the peak and average temperature of benchmark 1 and benchmark 2. We got this information from the benchmark temperature trace CoMeT generated though hotspot. We have calculated the peak temperature by scanning for the highest temperature across all components and epochs. We have done the same by calculating the mean temperature across all components throughout the benchmark. Peak and average temperature across all workloads for both configurations is shown in figure \ref{fig:temp-peak-avg}.
+
+\begin{figure}[H]
+    \centering
+    \begin{subfigure}[b]{0.45\textwidth}
+        \includegraphics[width=\textwidth]{images/temp_peak_avg.png}
+        \caption{Temperature Values across the Whole Benchmark}
+        \label{fig:temp-peak-avg}
+    \end{subfigure}
+    \hfill
+    \begin{subfigure}[b]{0.45\textwidth}
+        \includegraphics[width=\textwidth]{images/pow_peak_avg.png}
+        \caption{Power Values across every Epoch}
+        \label{fig:pow-peak-avg}
+    \end{subfigure}
+    \caption{Thermal Results: Average Temperature and Power Values}
+    \label{fig:peak-avg-vals}
+\end{figure}
+
+CoMeT also has a power trace for each component therefore we decided to sum the power of every epoch in order to calculate the peak power usage at a given time and the average power usage throughout the benchmark this is shown in figure \ref{fig:pow-peak-avg}. For both figure \ref{fig:temp-peak-avg} and figure \ref{fig:pow-peak-avg} we have decided to remove the temperature and power values of the first 5 epoch because values are influenced by initial values, which are similar to all epoch.
+
+
+In this thermal analysis we have also calculated the total energy for every configuration and workload, this is done by:
+
+$E_{\text{batch}} = \Delta_t \cdot \sum_{t=0}^{T} \sum_{x \in C \cup B} p_{x,t}
+$
+
+Where $T$ is the total number of epoch, $C$ and $B$ is the number of cores and memory banks, $p_{x,t}$ is the power of component $x$ in a given batch $t$ and $\Delta_t$ is the duration of a single epoch (in CoMeT simulation this is 1 millisecond  = 0.001 second).
+
+In figure \ref{fig:total-energy}, the results of total energy is plotted for configuration 1 and configuration 2.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=1\linewidth]{images/total_energy.png}
+    \caption{Total Energy Consumption for Every Benchmark}
+    \label{fig:total-energy}
+\end{figure}
+
+To analyze the temperature distributions for every components epoch by epoch we have have plotted the temperature-time (per epoch) line graph to view the temperature trends across every component in every epoch throughout the benchmark. We have decided to pick the 3 benchmarks with the highest temperature to show this trend: PARSEC-Canneal, Splash2-Raytrace and PARSEC-Bodytrack. This can be seen in figure \ref{fig:temp-trends}.
+
+\clearpage
+\begin{figure}[H]
+    \centering
+
+    % Row 1 – PARSEC-Canneal
+    \begin{subfigure}{0.48\textwidth}
+        \centering
+        \includegraphics[width=\linewidth]{images/canneal_1.png}
+        \caption{PARSEC-Canneal (configuration 1)}
+    \end{subfigure}
+    \hfill
+    \begin{subfigure}{0.48\textwidth}
+        \centering
+        \includegraphics[width=\linewidth]{images/canneal_2.png}
+        \caption{PARSEC-Canneal (configuration 2)}
+    \end{subfigure}
+
+    \vspace{0.6cm}
+
+    % Row 2 – Splash2-Raytrace
+    \begin{subfigure}{0.48\textwidth}
+        \centering
+        \includegraphics[width=\linewidth]{images/raytrace_1.png}
+        \caption{Splash2-Raytrace (configuration 1)}
+    \end{subfigure}
+    \hfill
+    \begin{subfigure}{0.48\textwidth}
+        \centering
+        \includegraphics[width=\linewidth]{images/raytrace_2.png}
+        \caption{Splash2-Raytrace (configuration 2)}
+    \end{subfigure}
+
+    \vspace{0.6cm}
+
+    % Row 3 – PARSEC-Bodytrack
+    \begin{subfigure}{0.48\textwidth}
+        \centering
+        \includegraphics[width=\linewidth]{images/bodytrack_1.png}
+        \caption{PARSEC-Bodytrack (configuration 1)}
+    \end{subfigure}
+    \hfill
+    \begin{subfigure}{0.48\textwidth}
+        \centering
+        \includegraphics[width=\linewidth]{images/bodytrack_2.png}
+        \caption{PARSEC-Bodytrack (configuration 2)}
+    \end{subfigure}
+
+    \caption{Temperature-time trends for the three hottest benchmarks under both configurations (left: configuration 1, right: configuration 2).}
+    \label{fig:temp-trends}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+
+    \begin{subfigure}[b]{0.9\textwidth}
+        \centering
+        \includegraphics[width=\linewidth]{images/map_canneal_ex1.png}
+        \caption{Final Epoch Heatmap – configuration 1}
+        \label{fig:canneal-heatmap-expt1}
+    \end{subfigure}
+
+    \vspace{0.5cm}
+
+    \begin{subfigure}[b]{0.9\textwidth}
+        \centering
+        \includegraphics[width=\linewidth]{images/map_canneal_ex2.png}
+        \caption{Final Epoch Heatmap – configuration 2}
+        \label{fig:canneal-heatmap-expt2}
+    \end{subfigure}
+
+    \caption{Comparison of final epoch temperature heatmaps for PARSEC-Canneal benchmark under configuration 1 and configuration 2.}
+    \label{fig:canneal-heatmaps}
+\end{figure}
+
+To have an improved visualization in the temperature between configuration 1 and configuration 2 and to take advantage of the CoMeT toolkit capabilities to give heatmaps at every epoch. We have given the heatmap of the last epoch of the PARSEC-canneal benchmark for configuration 1 and 2 respectively. This is shown in figure \ref{fig:canneal-heatmap-expt1} and figure \ref{fig:canneal-heatmap-expt2}.
+
+In the following chapter we will explain and justify why such results are obtained and give the answer to research question \ref{RQ:2}.
+
+

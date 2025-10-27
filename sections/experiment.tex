@@ -1,0 +1,118 @@
+\chapter{Experiment}
+\label{ch:experiment}
+
+In this section, now that we have the integration of running cacti dynamically into CoMeT toolkit to provide variable latency and energy values, we will now proceed to carry out the experiments to answer research question \ref{RQ:2}. We will be dividing the experiments into two parts.
+
+\begin{enumerate}
+    \item \textbf{We will carry out a design space exploration on the HMC of the 3D-CMP to analyze the trends of variable latency and energy values.} This will eventually help us understand how latency is changed across different CoMeT configurations.
+    \item \textbf{We will use CoMeT to analyze the effects of variable latency in thermal, power and performance of 3D-CMP structures.} We will be using various benchmarks and the result from first experiment to see the influence of variable latency and energy.
+\end{enumerate}
+
+\section{Design Space Exploration Experiment}\label{sec:design-space}
+
+In this first part of the experiment, as we have explained earlier, we will try to find out how the different designs of a HMC in 3D CMPs can give different final latency and energy values. In the discussion (chapter \ref{ch:discussion}), we will also justify and explain why such a trend happen. As there are various configurations we can test in the experiment, ranging from from high level to low level parameters, we have decided to experiment only variables relevant to the calculation of the latency in section \ref{ch:implementation} and the variables we used to calibrate both CoMeT and cacti configurations. This includes the following:
+
+\begin{enumerate}
+    \item \textbf{Number of banks and bank size}: The reason why these two variables are tested together is because in the implementation these two are used to calculate the \textbf{size of the memory}. 
+    \begin{itemize}
+        \item In this design space choice we will be increasing the number of banks and decreasing the bank size in the same ratio in order to keep the same memory size over the experiment.
+    \end{itemize}
+    \item \textbf{Number of memory dies}: One of the variables we used to calibrate CoMeT's configuration with cacti's \cite{cacti_repo} configuration. This is also one of the most important ones because the main role of CoMeT configuration is to be stacked into a single component.
+    \begin{itemize}
+        \item The number of dies in the HMC: will need to be \(n^2\) because the total number of memory banks need to  be divisible by the total number of memory dies as explained earlier in the configuration calibration.
+    \end{itemize}
+    \item \textbf{Memory data width and cache block size}: Included in the calculation for both the variable latency and energy, especially in calculating the burst count.
+    \begin{itemize}
+        \item These variable is also normally tend to be in \(n^2\) values, using this format will also help in keeping a consistent burst count.
+    \end{itemize}
+\item \textbf{Bus Frequency}: Bus frequency is part of the latency calculation but we will try to investigate the effects of this variable in energy results too and how it affects other cacti components.
+\end{enumerate}
+
+In the beginning, we will be accessing each of the aforementioned variables individually to view their effects on whether they increase or decrease latency and energy values. Then we will access the variables based on the list. If needed, we will also be analyzing the latency and energy values in a detailed way by also looking at how the variables affect the sub-components of the final latency and energy. For example transfer latency, TSV latency and t\_RC latency for the final latency.
+
+\begin{table}[h!]
+\centering
+\rowcolors{2}{white}{gray!20}
+\begin{tabular}{|c|c|}
+\hline
+Configuration & Values\\
+\hline
+Number of Cores & 4\\
+Number of Banks & 128 (4x4x8)\\
+Size of Memory Bank & 64 Mb\\
+Cache Block Size & 64 Bytes\\
+Bank Stacks (z axis) & 8\\
+Memory Data Width & 128 bits (16 bytes)\\
+Cache Block Size & 64 Bytes\\
+Bus Frequency & 400 MHz\\
+\hline
+\end{tabular}
+\caption{Gainestown3D: Configuration Relevant to the Experiment \cite{comet_repo}}
+\label{tab:gainestown3d}
+\end{table}
+
+In order to choose the configuration and default variables that stay constant. We will be trying to keep the configuration the closest possible to \textbf{config/gainestown3D.cfg}. In table \ref{tab:gainestown3d}, the relevant variables from gainestown3D can be seen. It is very important that variables need to be constant because we only want to see the change based on the variable we will be testing (independent variable). This is also important for the comparison of the magnitude of difference against other independent variables.
+
+\section{Benchmarks and Thermal Analysis}
+
+In this second part, we will be analyzing how this change in latency and energy will affect performance and thermal models. In order to do this, we have to test cacti with the benchmarks CoMeT provides.
+
+\subsection{Benchmarks}
+
+There are a wide range of state-of-the-art benchmarks present in CoMeT. These include: npb, splash-2\cite{splash2-benchmark}, parsec\cite{parsec-benchmark-suite} and SPEC 2017(cpu2006). In this thesis, we will be using a combination of SPLASH-2\cite{splash2-benchmark} and PARSEC\cite{parsec-benchmark-suite} benchmark suite as they are the most modern among the available suite. PARSEC (Princeton Application Repository for Shared-Memory Computers) best represents multithreaded workloads for CPUs with shared memory architecture and SPLASH-2 (Stanford Parallel Applications for Shared Memory) benchmarks focus specifically on scientific computations and parallel algorithms commonly used in high-performance computing. The combination of both will provide a broad insight on the latency capabilities and memory behaviors across a diverse range of realistic workloads. According to the resources provided by both benchmarks there are various workloads to choose from:
+
+\begin{itemize}
+    \item PARSEC - blackscholes, bodytrack, facesim, ferret, fluidanimate, swaptionsm, canneal, raytrace, dedup, streamcluster and vips
+    \item SPLASH-2 - Barnes, Cholesky, FFT, FMM, LU, Ocean, Radiosity, Radix, Raytrace, Volrend, Water-Nsq andWater-Sp
+\end{itemize}
+
+Due to the interest of time we will only choose some of the benchmarks, these are shown in table \ref{tab:workloads}.
+
+\begin{table}[H]
+\centering
+\rowcolors{2}{white}{gray!20}
+\begin{tabularx}{10cm}{|c|c|X|}
+\hline
+\textbf{Benchmark} & \textbf{Workload} & \textbf{Description} \\
+\hline
+\multirow{3}{*}{PARSEC \cite{parsec-benchmark-suite}} 
+    & Blackscholes & Computes option prices using the Black-Scholes PDE. \\
+    & Canneal      & Optimizes chip design using simulated annealing. \\
+    & Bodytrack    & Tracks human body motion across video frames. \\
+\hline
+\multirow{3}{*}{SPLASH-2 \cite{splash2-benchmark}} 
+    & Barnes       & Simulates 3D particle motion using an octree algorithm. \\
+    & Raytrace     & Renders 3D scenes using ray tracing and grid structures. \\
+    & Cholesky     & Performs sparse matrix factorization without synchronization. \\
+    & Water.nsq     & Simulates and predicts the motion of water particle using an $n^2$ algorithm. \\
+\hline
+\end{tabularx}
+\caption{PARSEC and SPLASH‑2 workloads that are going to be tested and their descriptions.}
+\label{tab:workloads}
+\end{table}
+
+The parsec repository come in various input sets: test, simdev, simsmall, simmedium, simlarge and native and splash-2 also comes with: test, small and large. Because of the interest in time, we will be using the \textbf{simsmall/small} input set as this is sufficient for visualizing the difference in performance, power and temperature model.
+
+\section{Benchmark Results}
+
+To measure the performance and thermal effects for the implementation of variable latency and energy performance. We need to get two configurations from the first experiment where the the difference in latency and energy value is large and one which is not affected by the existing CoMeT simulation \cite{comet_repo} such that comparison can be made clearly and fairly.
+
+We will eventually run two chosen workloads, described more in the results chapter (chapter \ref{ch:results}), with low and high latency and energy values to analyze the difference. In order to view results in \textbf{performance} we will  need to take note of timing variables such as:
+
+\begin{itemize}
+    \item \textbf{Execution time} - Time taken to complete the whole benchmark. 
+    \item \textbf{Instructions (or memory access) per cycle}: Give use insight on how fast instructions can be executed.
+    \item \textbf{Memory access per cycle}: Tells us what is the speed of memory access.
+\end{itemize}
+
+\noindent Second, to measure results in \textbf{thermals} we can take note of the following measurements:
+
+\begin{itemize}
+    \item \textbf{Peak Temperature} - Highest temperature of the 3D-CMP throughout the benchmark run.
+    \item \textbf{Average temperature}:  Average temperature of the 3D-CMP throughout the benchmark run.
+    \item \textbf{Temperature distribution}: Every component (memory bank or core) have different temperatures along the benchmark. Temperature by time line graphs could give further insights.
+    \item \textbf{Thermal stability and fluctuations}: How temperature vary throughout the run. This can also be analyzed with the Temperature by time line graphs for every component. This also involves viewing the \textbf{power} that is required throughout the simulation.
+    \item \textbf{Total energy consumption}: How much energy is consumed throughout the benchmark.
+\end{itemize}
+
+In the following section let us consider the results of the two experiments described in this section.

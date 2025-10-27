@@ -1,0 +1,55 @@
+\chapter{Introduction}
+\label{ch:introduction}
+
+\begin{comment}
+\textbf{Context: what is the bigger scope of the problem you are trying to solve? Try to connect to societal/economical challenges.
+Problem Analysis: Here, you present your analysis of the problem situation that your research will address.
+How does this problem manifest itself at your host organisation?
+Also summarises existing scientific insight into the problem.}
+\end{comment}
+
+In the present days, the industry of computing systems have very high demands on improving the performance and energy. Most of these systems work on the typical architecture which consists of processing-cores and main memory which make up the modern processor, these are called 2D processors. The bottleneck of these 2D processors are the limitations to bandwidth and latency that interconnect nodes provide between cores and memory components of the system, not allowing this system's technology to scale further. Recent advancements in the fabrication technology for these processors allow memory and cores to be stacked up on top of each other in a vertical way. These are called 3D processors. Compared to 2D processors, 3D processors provide a boost in performance, specially in terms of bandwidth and latency, by shortening the interconnection and wire length between core and memory layers. Among other benefits, the main benefit includes improvements in the memory access \cite{comet_paper_2017,yixian_resource_aware_scheduling_3D_2024}.
+
+However, 3D processors come with significant challenges in terms of heat dissipation and power management. Since these processors are denser and more resource intensive due to its layered nature, core and memory dissipate heat more slowly due to the lack of surface area per component. This results the 3D processor to face problems such the dark silicon problem preventing it to use its full potential, which is also breaking manufacturers from deploying such architectures in a massive way \cite{comet_paper_2017,yixian_resource_aware_scheduling_3D_2024}.
+
+As further research needs to be done by the community to solve these problems of thermals in 3D processor, it is important to have simulation tools that allow such performance and thermal benchmarks without the need to manufacture and test the core memory components in earlier stages of the development. The PCS (Parallel Computing Systems) group in UVA (University of Amsterdam) has been part of the development of the first ever state-of-the-art simulation tool: CoMeT \cite{comet_paper_2017} (Core and Memory interval Thermal simulation toolchain) that allow such tests and benchmarks to be carried out including any DTM (Dynamic Thermal Management) policies to regulate the temperature for both cores and memory in 3D memory during runtime. Currently, CoMeT only employs simulations on predefined fixed latency and read/write energy for memory access, which implies that if configuration is ever changed by a user, latency and read/write energy will not change.
+
+In the research community, especially in the manufacturing industry for silicon processors, having simulation tools that simulate the potential of a hypothetical processor need to be as much realistic as possible. With variable latency for different configurations, the industry can predict the thermal issues in 3D processors more precisely and allow CoMeT to get a step closer to improving accuracy of the simulation. This will therefore help to meet the demands in energy and performance which is required on modern and performance/power-hungry applications. 
+
+% Further Develop
+
+\section{Problem statement}
+
+During this research, we will be addressing the issues on CoMeT toolkit regarding its use of fixed latency and energy values, which only bound to predefined configurations \cite{wang_cool3d_2025}. This restriction is preventing users to have a deeper insight into how critical factors such as performance, power and temperature are affected by different memory configurations. Therefore, this thesis aims to integrate dynamic, runtime calculation of memory access latency and energy to enhance the accuracy and flexibility of the simulations.
+
+\subsection{Research questions}
+
+In order to tackle the aforementioned issues to enhance the CoMeT toolkit, in this research we will be mainly focusing on the following main question:
+
+\begin{itemize}
+    \item \textbf{Can Variable Latency in a 3D-Stacked processor affect performance and thermal management in the CoMeT Toolkit?}
+\end{itemize}
+
+To answer such a question, the thesis will be split into various research questions:
+\begin{enumerate}
+    \item \label{RQ:1} How can the CoMeT toolkit be leveraged to dynamically support variable memory access latency and read/write energy in 3D core-memory processor simulations?
+    \item \label{RQ:2} How do the effects of variable latency and energy vary across different configurations, and what are their impact on the performance and thermal behavior of 3D processors during application execution?
+    % Old : What are the impacts of applications executed using variable latency and energy in terms of performance and thermals of the 3D processor?
+\end{enumerate}
+
+\subsection{Research method}
+
+To answer \textbf{RQ1}, we first first looked on the existing work done by CoMeT \cite{comet_paper_2017} this includes the previous work done on it by the PCS \cite{yixian_resource_aware_scheduling_3D_2024,deen_2024_3dnoc_nuca_thesis,schreuders_2022_combined_dtm_thesis}. In order to find this problem statement, an extensive review was also needed to be done on analyzing the gaps and possible solutions in the CoMeT\cite{comet_paper_2017,comet_repo} source code and other tools \cite{cacti_repo} that could possibly solve the problems in variable latency \cite{chen_cacti-3dd_2012}. Through code review, design choices were made to make sure that right decisions were taken in the integration of dynamic latency in CoMeT. 
+
+To answer \textbf{RQ2}, extensive use of experimental and quantitative research is done. Firstly, we show how variations in design space of 3D configurations affect variable latency and energy, which in turn result in improvements of simulation accuracy among other insightful changes. This includes using the the CACTI-3DD integration we made during RQ\ref{RQ:1} and how latency and energy values are calculated into CoMeT \cite{chen_cacti-3dd_2012,comet_paper_2017}.
+Then, CoMeT toolkit \cite{comet_paper_2017} itself have been used to carry out simulations and benchmarks to show how some critical results, such as the temperature and the performance, has been affected.
+
+\section{Contributions}
+Our research makes the following contributions:
+\begin{enumerate}
+	\item We engineer the integration of CACTI-3DD and its configurations to work with CoMeT in a dynamic way in order to provide variable latency and energy.
+	\item We measure and analyze the effects of variable latency and energy with different memory configurations in order to identify critical outcomes such as performance and temperature which would result in benefits to the CoMeT toolkit.
+\end{enumerate}
+
+\section{Outline}
+In Chapter~\ref{ch:background} we describe the background of this thesis. This involves describing the different types of computer architectures CoMeT supports and more details on the contributions CoMeT makes to the silicon chip research community. Chapter \ref{ch:design} explains the design CoMeT toolkit has, including the proposed changes that will be made by introducing variable latency. Implementation is shown in chapter \ref{ch:implementation}, this includes main code changes to CoMeT and the mathematical calculations that was required to calculate the final latency and energy values. We used chapter \ref{ch:experiment} to design experiments to test the implementation, this included a design space exploration on latency/energy values and benchmarks for the effects of thermal and performance implications. Chapter \ref{ch:discussion} then follows by explaining the results and give justification on the result trends across different configurations. We then conclude by the related work and conclusion in chapters \ref{ch:related_work} and \ref{ch:conclusion} which explains the comparison against other tools, how this thesis answers the research questions and the future work that could be extended from this thesis. In the end, the appendix shows the code changes made to CoMeT and CACTI-3DD.

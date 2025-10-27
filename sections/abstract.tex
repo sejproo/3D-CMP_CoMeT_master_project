@@ -1,0 +1,11 @@
+\chapter*{Abstract}
+
+Increasing demands of performance and power efficiency, especially with the emergence of artificial intelligence, have escalated research into advanced processor architectures. While computing power has followed Moore's law, memory access performance has not kept the pace, leading to the memory wall problem. To overcome this bottleneck, research has shifted to evolve this 2D core memory architecture into 3D core-memory processors (3D CMP) where logic and memory are vertically stacked in the same processor. These architectures offers improved bandwidth and latency, but still face thermal and power challenges due to its compact and dense design.
+
+CoMeT is a state-of-the-art 3D CMP simulator tool that enables researchers to carry out extensive power, energy and thermal evaluations. Currently, CoMeT's workflow relies on fixed user-defined memory access latency and energy values limiting its realism. This thesis addresses this limitation by dynamically integrating CACTI-3DD toolkit, an architectural modeling tool for 3D DRAM. This would enable dynamic, configuration-based latency and energy values to be computed at runtime under a closed-page policy. We present a robust implementation that preserves CoMeT's automation, user-friendliness and compatibility.
+
+The second part of the thesis, we carry out a design space exploration to show how latency and energy values can change across different configurations, such as memory data width, bank count, and die stacking, where some cases resulted in exponential and hyperbolic trends. Furthermore, we carry out benchmarking experiments using PARSEC and SPLASH-2 workloads, which reveal that high latency and energy values can notably decrease the performance and increase thermal outputs especially in benchmarks that are memory intensive.
+
+Our findings confirm that the integration of variable latency can enhance the accuracy, flexibility and realism of the CoMeT toolkit, allowing it to be a more powerful tool for early design space exploration and thermal analysis of 3D core-memory architectures.
+
+\noindent\textbf{Keywords: CoMeT, 3D CMP, 3D-stacked processors, memory access latency, read/write energy, Moore’s Law, memory wall, dark silicon, design space exploration, DRAM, HMC, CACTI-3DD, benchmarks, PARSEC, SPLASH-2, performance, power, thermal analysis}

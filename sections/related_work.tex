@@ -1,0 +1,75 @@
+\chapter{Related work}
+\label{ch:related_work}
+% We divide the related work into the following categories:  ...
+
+In this section we will describe what was the motivation of this thesis  and the design choices we have made. This includes the comparison from what we have done in this thesis compared to what other papers have done.  We will also discuss the contributions and findings we have made in this paper.
+
+\section{Simulation Comparison}
+
+The entirety of this thesis is made in CoMeT, therefore it is important to analyze what is the difference between other simulation tools that also simulate 3D CMPs.
+
+Beginning of 2025, \citeauthor{wang_cool3d_2025}\cite{wang_cool3d_2025} made a 3D CMP simulation tool, Cool-3D,  and also released an analytical paper with its design choices. The paper was introduced by giving examples of the interdisciplinary complications 3D CMPs require, especially in terms of circuitry, thermal management and design choices, to enable a successful development for this technology. As a result, the paper's main contribution was to focus on a tool that would enable "early-stage design space exploration (DSE) using pre-register-transfer-level (Pre-RTL) modeling and simulation". This could eventually decrease the cost of the trial and error. These pre-RTL tools focus on the high level to make sure a prediction of the real hardware or simulation does not fail.
+
+There are very few 3D CMP pre-RTL DSE tools that simulate the power and thermals. These have limitations in terms of user-friendliness and 3D CMP customization. Table \ref{tab:RTL-tools} shows the main overview of the characteristic each simulation tool has: 
+
+\begin{table}[h!]
+    \centering
+    \begin{tabularx}{\textwidth}{l|cccc}
+        \toprule
+        \textbf{3D-CMP Simulators} & MOOS\cite{moos-2019-tool} & 
+        HotGauge\cite{hotgauge-2021-tool}  & Cool3D \cite{wang_cool3d_2025} & CoMeT \cite{comet_paper_2017} \\
+        \midrule
+        Integration as Flow & \ding{55} & \ding{51} & \ding{51} & \ding{51}\\
+        \midrule
+        Integrated Tools & - 
+        & \makecell{Sniper +\\ McPAT +\\ 3D-ICE} 
+        & \makecell{gem5 +\\ McPAT +\\ HotSpot 7.0} 
+        & \makecell{Sniper +\\ McPAT +\\ HotSpot} \\
+        \midrule
+        Unified Input & - & \ding{55} & \ding{51} & partially  \\
+        \midrule
+        3DIC Cooling & - & \ding{51} & \ding{51} & \ding{55}  \\
+        \midrule
+        Parametrizable Customization & - & \ding{51} & \ding{51} & \ding{51}  \\
+        \midrule
+        Nonparametrizable Customization & - & \ding{55} & \ding{51} & \ding{55} \\
+        \midrule 
+        DTM Policies & - & \ding{55} & \ding{55} & \ding{51} \\
+        
+        \bottomrule
+    \end{tabularx}
+    \caption{Comparison of 3D-CMP Simulation Tools \cite{wang_cool3d_2025}}
+    \label{tab:RTL-tools}
+\end{table}
+
+From the table we can analyze various characteristics and differences between these DSE tools. Starting from MOOS \cite{moos-2019-tool}, this is a tool that simulate Network-on-Chip in a 3D many-core architecture. From the table we can see that unlike the other tools, MOOS does not use other tools as building blocks for its simulation to which limits the end-to-end flow and ability to use tools that specialize in other domains. For example CoMeT uses Sniper \cite{sniper-tool-paper}, McPat\cite{mcpat-tool-paper} and HotSpot\cite{hospot-tool-paper} to carry out the performance, power and thermal simulation each tool specifying in a specific domain respectively. We can see that similar to Cool-3D and HotGauge, CoMeT can also be customized in a parameterized way where the user can define and customize the 3D CMP model in the way they want which links to the freedom of granularity and level of detail we previously spoke about\cite{simulation_survey_2019}. Cool3D nevertheless, proceeded a step ahead of HotGauge and CoMeT by simplifying the input and output between the tools to make it unified which also enables the tool to have non-parametrizable customization where other tools extended and added easily by users with the same parser. 
+
+CoMeT is the only tool between the others that support DTM policies which can be defined by the users. This enables CoMetT to contribute more significantly to the research community by attracting manufacturers to implement their policies to solve issues in 3D CMPs regrading the dark silicon problem\cite{yixian_resource_aware_scheduling_3D_2024}. There are still improvements CoMeT need to carry out. For example, Cool3D and Hotgauge have 3DIC cooling support which enables simulations to have microfluidic cooling mechanisms in inter-die level. CoMeT only support cooling from the heat bank on the top of the die. 
+
+Cool3D also stated the problem statement of this thesis because \citeauthor{wang_cool3d_2025}\cite{wang_cool3d_2025} analyzed it implements "CACTI-3DD directly into the toolchain" and this was a limitation for CoMeT, this change would eventually benefit the tool to provide "real-time power estimations for 3D memory stack during simulation".
+
+From the aforementioned points and the comparison between tools, in the future work we could improve other aspects and make CoMeT an even more accurate tool that enable further functionalities to exploit the 3D nature of 3D CMPs.
+
+\section{HMC Simulator Tools}
+
+In terms of tools analyzing Hybrid Memory Cubes (HMCs), in other words 3D stacked memory architectures, there are numerous tools. In this section we will only analyze two tools that are widely used in the architectural level of modeling these HMC-style memory: CACTI-3DD\cite{chen_cacti-3dd_2012} and DESTINY\cite{destiny_2015,destiny_2017}.
+
+\begin{figure}
+    \centering
+    \includegraphics[width=1\linewidth]{images/DESTINY-functions.png}
+    \caption{Capabilities of DESTINY memory modeling tool compared to CACTI-3DD \cite{destiny_2017}}
+    \label{fig:destiny-functions}
+\end{figure}
+
+CACTI-3DD is the memory modeling toolkit which enables the architecture level modeling of 2D and 3D stacked DRAM. As you can see in table \ref{fig:destiny-functions}, DESTINY is also a memory modeling tool, but compared to CACTI-3DD it models various more memory technologies apart form the the traditional SRAM and DRAM which CACTI-3DD is able to simulate. When comparing its 3D simulation capabilities in addition the traditional 3D stacking using (fine/grained) TSV overheads, DESTINY also support face-to-face, face-to-back and monolithic stacking which can modify characteristics such as area and buffer latency of the 3D stacked memory. DESTINY mainly extends the modeling framework of 2D design in the NVSim toolkit, which is only capable of simulating 2D architecture and in terms of 3D design it modeled the TSV framework from CACTI-3DD. CACTI-3DD was developed from an extension of the older version of CACTI which was originally designed to simulate 2D memory in SRAM and DRAM \cite{chen_cacti-3dd_2012,destiny_2015,destiny_2017}.
+
+We can therefore see that DESTINY has a richer design space exploration compared to CACTI-3DD. There are two main reasons why we chose to work with CACTI-3DD compared to DESTINY:
+\begin{enumerate}
+    \item CoMeT was initially used with CACTI-3DD toolkit \cite{comet_paper_2017}, \citeauthor{destiny_2017}\cite{destiny_2017} explained that comparing and using various tool kits would eventually lead to different results because different tools use different micro-architectural calculations to calculate the outputs. The fixed outputs and energy values the tool used in the beginning would not differ immensely compared to the new variable outputs calculated from the same tool.
+    \begin{enumerate}
+        \item Based on the research made by Cool3D, it shows that CACTI-3DD is also more widely used compared to DESTINY which is a newer tool. Using CACTI-3DD to compare against other old research is also a motivation to continue using CACTI-3DD \cite{wang_cool3d_2025}.
+    \end{enumerate}
+    \item CoMeT mainly needs the modeling of 3D DRAMs, other configurations or customizations especially in the cache level is not needed. We can therefore see that it is not suitable to use a complex simulator such as DESTINY with a device level simulator such as CoMeT making CACTI-3DD more compatible.
+\end{enumerate}
+
+We take note of the reason why we chose CACTI-3DD over DESTINY, however, in terms of output both calculate and give out results relevant to this thesis, such as: read/write latency, dynamic/precharge energy and area. Therefore, it does not matter whichever tool is picked in this aspect.
